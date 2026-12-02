@@ -1,26 +1,30 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-bg: #fff7f8;
+  --color-blush: #fce8ec;
+  --color-blush-2: #f7d6de;
+  --color-line: #f3d9df;
+  --color-rose: #b04f6b;
+  --color-rose-dark: #8e3a55;
+  --color-rose-light: #e7a2b3;
+  --color-wine: #5e1a33;
+  --color-ink: #4a2a33;
+  --color-muted: #6b4651;
+  --font-sans: var(--font-jost), system-ui, sans-serif;
+  --font-serif: var(--font-cormorant), Georgia, serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+html { background: var(--color-bg); color: var(--color-ink); }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 2px solid var(--color-rose); outline-offset: 2px; }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-6 h-12 font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed; }
+@utility btn-primary { @apply btn bg-rose text-white hover:bg-rose-dark; }
+@utility btn-dark { @apply btn bg-wine text-white hover:bg-ink; }
+@utility btn-outline { @apply btn border-[1.5px] border-rose text-rose-dark hover:bg-blush; }
+@utility input { @apply w-full h-11 rounded-xl border border-[#ebc9d2] bg-white px-4 text-[15px] text-ink outline-none focus:border-rose; }
+@utility label { @apply block text-sm font-medium text-wine mb-1; }
+@utility card { @apply rounded-2xl border border-[#f6e1e6] bg-white; }
+@utility container-dua { @apply mx-auto w-full max-w-[1280px] px-4 sm:px-8; }
+@utility h-serif { @apply font-serif font-medium text-wine; }
