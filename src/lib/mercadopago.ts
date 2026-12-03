@@ -45,7 +45,7 @@ export async function createPixPayment(o: OrderInfo) {
   };
 }
 
-export async function createPreference(o: OrderInfo, method: "cartao" | "boleto", maxInstallments: number) {
+export async function createPreference(o: OrderInfo, maxInstallments: number) {
   const back = `${siteUrl()}/pedido/${o.id}?t=${o.access_token}&novo=1`;
   const pref = await mp<{ id: string; init_point: string }>("/checkout/preferences", {
     method: "POST",
@@ -58,9 +58,8 @@ export async function createPreference(o: OrderInfo, method: "cartao" | "boleto"
       back_urls: { success: back, pending: back, failure: back },
       auto_return: siteUrl().startsWith("https://") ? "approved" : undefined,
       statement_descriptor: "DUA",
-      payment_methods: method === "cartao"
-        ? { installments: maxInstallments, excluded_payment_types: [{ id: "ticket" }, { id: "bank_transfer" }, { id: "atm" }] }
-        : { excluded_payment_types: [{ id: "credit_card" }, { id: "debit_card" }, { id: "bank_transfer" }, { id: "prepaid_card" }] },
+      // Só cartão: boleto (ticket), Pix pelo Mercado Pago e lotérica ficam de fora
+      payment_methods: { installments: maxInstallments, excluded_payment_types: [{ id: "ticket" }, { id: "bank_transfer" }, { id: "atm" }] },
     }),
   });
   return pref;

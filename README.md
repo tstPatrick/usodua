@@ -1,6 +1,6 @@
 # DUA — Loja online
 
-Loja virtual da DUA (moda feminina): vitrine, sacola, checkout com Pix, cartão e boleto (Mercado Pago), cálculo de frete e painel do administrador.
+Loja virtual da DUA (moda feminina): vitrine, sacola, checkout com Pix e cartão (Mercado Pago), cálculo de frete e painel do administrador.
 
 **Tecnologias:** Next.js 15 + React 19 + Tailwind CSS · Supabase (banco, login e fotos) · Mercado Pago · Melhor Envio (opcional).
 Tudo roda nos planos gratuitos. O único custo fixo é o domínio `.com.br`; o Mercado Pago cobra uma taxa por venda.
@@ -37,6 +37,18 @@ insert into public.admins (user_id)
 select id from auth.users where email = 'email-da-cliente@exemplo.com';
 ```
 
+## Área de entrega
+
+A loja só entrega em **Salvador e região metropolitana**. São 13 cidades:
+
+> Salvador, Camaçari, Candeias, Dias d'Ávila, Itaparica, Lauro de Freitas, Madre de Deus, Mata de São João, Pojuca, São Francisco do Conde, São Sebastião do Passé, Simões Filho e Vera Cruz.
+
+O site consulta o CEP no ViaCEP e recusa endereços fora dessa lista, tanto no cálculo de frete quanto ao fechar o pedido. A cidade gravada no pedido é sempre a do CEP.
+
+- **Cidades atendidas:** a lista fica em `src/lib/shipping.ts` (`DELIVERY_CITIES`).
+- **Prazo:** também em `src/lib/shipping.ts` (`LOCAL_DAYS`).
+- **Valor do frete e frete grátis:** ficam no painel, em Configurações.
+
 ## Pedidos: arquivar e excluir
 
 Em **Pedidos**, cada linha tem os botões **Arquivar** e **Excluir**. O mesmo vale para a página do pedido.
@@ -69,7 +81,7 @@ npm run dev
 2. Copie o **Access Token de produção** para `MP_ACCESS_TOKEN`.
 3. Em **Webhooks**, cadastre `https://SEU-DOMINIO/api/webhooks/mercadopago` com o evento **Pagamentos** e copie a assinatura secreta para `MP_WEBHOOK_SECRET`.
 
-Pix aparece com QR Code dentro do site. Cartão e boleto abrem o ambiente seguro do Mercado Pago, então a DUA nunca guarda dados de cartão.
+Pix aparece com QR Code dentro do site. O cartão abre o ambiente seguro do Mercado Pago, então a DUA nunca guarda dados de cartão. Boleto está desativado.
 
 ## Banco de dados
 

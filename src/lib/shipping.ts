@@ -2,6 +2,40 @@ import "server-only";
 import { createPublicClient } from "@/lib/supabase/server";
 
 export type Quote = { id: string; name: string; price: number; days: string };
+
+/** Área de entrega: Salvador e os municípios da Região Metropolitana de Salvador (BA). */
+export const DELIVERY_AREA_TEXT = "Salvador e região metropolitana";
+const DELIVERY_CITIES = [
+  "salvador", "camacari", "candeias", "dias d'avila", "itaparica", "lauro de freitas", "madre de deus",
+  "mata de sao joao", "pojuca", "sao francisco do conde", "sao sebastiao do passe", "simoes filho", "vera cruz",
+];
+const LOCAL_DAYS = "1 a 3 dias úteis";
+
+/** Erro com mensagem que pode ser mostrada para a cliente. */
+export class ShippingError extends Error {}
+
+const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’`´]/g, "'").toLowerCase().trim();
+
+/** Confere pelo CEP (ViaCEP) se o endereço fica na área de entrega. */
+export async function checkDeliveryArea(cep: string) {
+  let data: { erro?: boolean | string; localidade?: string; uf?: string } | null = null;
+  try {
+    const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
+    if (res.ok) data = await res.json();
+  } catch {
+    data = null;
+  }
+  if (!data) {
+    // ViaCEP fora do ar: aceita só a faixa de CEP de Salvador (40000-000 a 42599-999)
+    const n = Number(cep);
+    if (n >= 40000000 && n <= 42599999) return { city: "Salvador", uf: "BA" };
+    throw new ShippingError("Não conseguimos confirmar o CEP agora. Tente novamente em instantes.");
+  }
+  if (data.erro) throw new ShippingError("CEP não encontrado. Confira os números.");
+  const ok = data.uf === "BA" && DELIVERY_CITIES.includes(norm(data.localidade ?? ""));
+  if (!ok) throw new ShippingError(`Por enquanto entregamos apenas em ${DELIVERY_AREA_TEXT}.`);
+  return { city: data.localidade!, uf: data.uf! };
+}
 type Item = { variant_id: string; quantity: number };
 
 /** Lê preços e medidas direto do banco (nunca confia no navegador). */
@@ -20,13 +54,14 @@ export async function loadCartLines(items: Item[]) {
 }
 
 export async function quoteShipping(cep: string, items: Item[], discount = 0): Promise<Quote[]> {
-  if (!/^\d{8}$/.test(cep)) throw new Error("CEP inválido");
+  if (!/^\d{8}$/.test(cep)) throw new ShippingError("CEP inválido");
+  await checkDeliveryArea(cep);
   const lines = await loadCartLines(items);
   const { data: s } = await createPublicClient().from("store_settings").select("free_shipping_min, flat_shipping").single();
   const subtotal = lines.reduce((t, l) => t + l.unit * l.qty, 0);
 
   if (lines.length && subtotal - discount >= Number(s!.free_shipping_min)) {
-    return [{ id: "gratis", name: "Frete grátis", price: 0, days: "5 a 12 dias úteis" }];
+    return [{ id: "gratis", name: "Frete grátis", price: 0, days: LOCAL_DAYS }];
   }
 
   const token = process.env.MELHOR_ENVIO_TOKEN;
@@ -55,5 +90,5 @@ export async function quoteShipping(cep: string, items: Item[], discount = 0): P
       // se o Melhor Envio falhar, cai no frete fixo
     }
   }
-  return [{ id: "padrao", name: "Entrega padrão", price: Number(s!.flat_shipping), days: "5 a 12 dias úteis" }];
+  return [{ id: "padrao", name: `Entrega em ${DELIVERY_AREA_TEXT}`, price: Number(s!.flat_shipping), days: LOCAL_DAYS }];
 }

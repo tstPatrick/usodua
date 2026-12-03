@@ -9,7 +9,7 @@ import { brl, onlyDigits } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import { placeOrder, type CheckoutInput } from "@/app/(loja)/checkout/actions";
 
-type Method = "pix" | "cartao" | "boleto";
+type Method = "pix" | "cartao";
 
 const maskCpf = (v: string) => onlyDigits(v).slice(0, 11).replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
 const maskPhone = (v: string) => onlyDigits(v).slice(0, 11).replace(/^(\d{2})(\d)/, "($1) $2").replace(/(\d{5})(\d{1,4})$/, "$1-$2");
@@ -38,11 +38,15 @@ export default function CheckoutForm({ pixDiscount, installments }: { pixDiscoun
     let alive = true;
     fetch(`https://viacep.com.br/ws/${cepDigits}/json/`).then((r) => r.json()).then((d) => {
       if (!alive || d.erro) return;
-      setF((s) => ({ ...s, street: s.street || d.logradouro || "", district: s.district || d.bairro || "", city: d.localidade || s.city, state: d.uf || s.state }));
+      // CEP novo: troca o endereço pelo do CEP (mantém o que foi digitado se o CEP for da mesma cidade e não tiver rua)
+      setF((s) => {
+        const sameCity = s.city === d.localidade;
+        return { ...s, street: d.logradouro || (sameCity ? s.street : ""), district: d.bairro || (sameCity ? s.district : ""), city: d.localidade || s.city, state: d.uf || s.state };
+      });
     }).catch(() => {});
-    setShipErr("");
+    setShipErr(""); setErr("");
     fetchQuotes(cepDigits, items, 0).then((q) => { if (!alive) return; setQuotes(q); setShipId((cur) => (q.some((x) => x.id === cur) ? cur : q[0]?.id ?? "")); })
-      .catch((e) => alive && setShipErr(e.message));
+      .catch((e) => { if (alive) { setQuotes(null); setShipErr(e.message); } });
     return () => { alive = false; };
   }, [cepDigits, items]);
 
@@ -85,7 +89,6 @@ export default function CheckoutForm({ pixDiscount, installments }: { pixDiscoun
   const methods: { id: Method; title: string; sub: string }[] = [
     { id: "pix", title: "Pix", sub: `${Math.round(pixDiscount * 100)}% de desconto · aprovação na hora` },
     { id: "cartao", title: "Cartão de crédito", sub: `Até ${installments}x de ${brl((base + (ship?.price ?? 0)) / installments)} sem juros` },
-    { id: "boleto", title: "Boleto bancário", sub: "Aprovação em até 2 dias úteis" },
   ];
 
   return (
@@ -105,6 +108,7 @@ export default function CheckoutForm({ pixDiscount, installments }: { pixDiscoun
         <fieldset className="card p-5 sm:p-6 grid grid-cols-6 gap-4">
           <legend className="sr-only">Entrega</legend>
           <h2 className="col-span-6 font-semibold text-wine text-lg">2. Entrega</h2>
+          <p className="col-span-6 -mt-2 text-sm text-muted">Entregamos em Salvador e região metropolitana.</p>
           <label className="col-span-3 sm:col-span-2"><span className="label">CEP</span><input required inputMode="numeric" autoComplete="postal-code" className="input" value={f.cep} onChange={(e) => set("cep", maskCep(e.target.value))} placeholder="00000-000" /></label>
           <a href="https://buscacepinter.correios.com.br/" target="_blank" className="col-span-3 sm:col-span-4 self-center text-sm text-rose-dark underline mt-6">Não sei meu CEP</a>
           <label className="col-span-6 sm:col-span-4"><span className="label">Rua</span><input required autoComplete="address-line1" className="input" value={f.street} onChange={(e) => set("street", e.target.value)} /></label>
@@ -137,7 +141,7 @@ export default function CheckoutForm({ pixDiscount, installments }: { pixDiscoun
               <span className="flex-1"><strong className="font-semibold text-wine">{m.title}</strong><span className="block text-sm text-muted">{m.sub}</span></span>
             </label>
           ))}
-          <p className="text-xs text-muted">Cartão e boleto são concluídos no ambiente seguro do Mercado Pago. A DUA não guarda dados do seu cartão.</p>
+          <p className="text-xs text-muted">O pagamento com cartão é concluído no ambiente seguro do Mercado Pago. A DUA não guarda dados do seu cartão.</p>
         </fieldset>
       </div>
 
@@ -168,7 +172,7 @@ export default function CheckoutForm({ pixDiscount, installments }: { pixDiscoun
         {err && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-xl p-3">{err}</p>}
         <button className="btn-primary h-14 text-lg" disabled={sending}>
           <LockIcon className="w-5 h-5" />
-          {sending ? "Processando..." : method === "pix" ? "Gerar Pix" : method === "cartao" ? "Pagar com cartão" : "Gerar boleto"}
+          {sending ? "Processando..." : method === "pix" ? "Gerar Pix" : "Pagar com cartão"}
         </button>
         <p className="text-xs text-center text-muted">Ao finalizar, você concorda com a política de trocas da loja.</p>
       </aside>
