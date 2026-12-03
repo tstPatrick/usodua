@@ -9,7 +9,7 @@ const cormorant = Cormorant_Garamond({
 
 export const metadata: Metadata = {
   title: { default: "DUA — Moda feminina", template: "%s · DUA" },
-  description: "Peças atemporais, versáteis e cheias de estilo. Compre online com Pix, cartão em até 6x ou boleto.",
+  description: "Peças atemporais, versáteis e cheias de estilo. Compre online com Pix ou cartão em até 6x. Entrega em Salvador e região metropolitana.",
   icons: { icon: "/img/logo-mark.png" },
 };
 

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { quoteShipping } from "@/lib/shipping";
+import { quoteShipping, ShippingError } from "@/lib/shipping";
 
 export async function POST(req: Request) {
   try {
@@ -8,6 +8,7 @@ export async function POST(req: Request) {
     const list = Array.isArray(items) ? items.slice(0, 50).map((i) => ({ variant_id: String(i.variant_id), quantity: Math.max(1, Math.min(20, Number(i.quantity) || 1)) })) : [];
     return NextResponse.json({ quotes: await quoteShipping(clean, list) });
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 400 });
+    const msg = e instanceof ShippingError ? e.message : "Não foi possível calcular o frete agora.";
+    return NextResponse.json({ error: msg }, { status: 400 });
   }
 }

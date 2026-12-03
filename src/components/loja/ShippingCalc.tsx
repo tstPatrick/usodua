@@ -37,6 +37,7 @@ export default function ShippingCalc({ items, subtotal }: { items: { variant_id:
         <button className="btn-outline h-10 px-4" disabled={loading || onlyDigits(cep).length !== 8}>{loading ? "..." : "OK"}</button>
       </form>
       {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
+      {!err && !quotes && <p className="text-xs text-muted">Entregamos em Salvador e região metropolitana.</p>}
       {quotes && (
         <ul className="text-sm flex flex-col gap-1">
           {quotes.map((q) => (

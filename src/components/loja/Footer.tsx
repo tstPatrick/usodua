@@ -7,7 +7,7 @@ import { brl } from "@/lib/format";
 export function Benefits({ s }: { s: Settings }) {
   const items = [
     { icon: <ShieldIcon />, t: "Compra 100% segura", d: "Seus dados protegidos" },
-    { icon: <TruckIcon />, t: "Envio para todo o Brasil", d: `Grátis acima de ${brl(s.free_shipping_min)}` },
+    { icon: <TruckIcon />, t: "Entrega em Salvador e região", d: `Grátis acima de ${brl(s.free_shipping_min)}` },
     { icon: <CardIcon />, t: `Parcele em até ${s.max_installments}x`, d: "Sem juros no cartão" },
     { icon: <SwapIcon />, t: "Troca fácil", d: "Até 7 dias após o recebimento" },
   ];
@@ -46,7 +46,7 @@ export default function Footer({ categories, s }: { categories: Category[]; s: S
         <div className="flex flex-col gap-3 text-sm max-w-xs">
           <strong className="text-xs tracking-[0.18em] text-rose-dark">PAGAMENTO</strong>
           <div className="flex flex-wrap gap-2">
-            {["Pix", "Visa", "Mastercard", "Elo", "Boleto"].map((p) => <span key={p} className="bg-white border border-line rounded-lg px-3 py-1 font-semibold text-xs text-wine">{p}</span>)}
+            {["Pix", "Visa", "Mastercard", "Elo"].map((p) => <span key={p} className="bg-white border border-line rounded-lg px-3 py-1 font-semibold text-xs text-wine">{p}</span>)}
           </div>
           <span className="flex items-center gap-2 text-muted"><LockIcon className="w-4 h-4 text-rose" /> Site protegido com HTTPS</span>
         </div>
