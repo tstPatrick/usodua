@@ -17,6 +17,8 @@ export async function POST(req: Request) {
   const { error } = await createPublicClient().rpc("apply_payment_status", {
     p_secret: serverSecret(), p_order_id: payment.external_reference, p_mp_status: payment.status, p_payment_id: String(payment.id),
   });
+  // Pedido excluído no painel: confirma o recebimento para o Mercado Pago parar de reenviar
+  if (error?.message.includes("pedido nao encontrado")) return NextResponse.json({ ignored: true });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true });
 }

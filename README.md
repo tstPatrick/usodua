@@ -37,6 +37,13 @@ insert into public.admins (user_id)
 select id from auth.users where email = 'email-da-cliente@exemplo.com';
 ```
 
+## Pedidos: arquivar e excluir
+
+Em **Pedidos**, cada linha tem os botões **Arquivar** e **Excluir**. O mesmo vale para a página do pedido.
+
+- **Arquivar:** tira o pedido da lista principal sem apagar nada. Ele fica na aba **Arquivados** e pode ser desarquivado.
+- **Excluir:** apaga o pedido para sempre, depois de uma confirmação. Em pedido já pago, o estoque não volta.
+
 ## Rodar no computador
 
 ```bash
@@ -72,16 +79,29 @@ Para montar um projeto novo:
 1. Rode as migrations em ordem no SQL Editor.
 2. Rode `seed_secret.example.sql` com o seu `SERVER_SECRET`.
 
-## Publicar (grátis)
+## Publicar na Cloudflare (grátis, permite vender)
 
-**Vercel:**
+O site roda no **Cloudflare Workers** com o adaptador OpenNext. A configuração está em `wrangler.jsonc` e `open-next.config.ts`.
 
-1. Importe o repositório.
-2. Cole as variáveis de ambiente.
-3. Clique em Deploy.
-4. Em **Domains**, adicione o domínio `.com.br` e aponte o DNS no Registro.br.
+1. Em dash.cloudflare.com, abra **Workers & Pages → Create → Import a repository** e escolha o repositório no GitHub.
+2. Preencha a configuração do build:
+   - **Build command:** `npx opennextjs-cloudflare build`
+   - **Deploy command:** `npx opennextjs-cloudflare deploy`
+3. Em **Build variables** (usadas no momento do build), cadastre:
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `NEXT_PUBLIC_SITE_URL`
+4. Depois do primeiro deploy, abra **Settings → Variables and Secrets** e cadastre as variáveis de funcionamento:
+   - as mesmas 3 acima;
+   - `SERVER_SECRET` (tipo *Secret*);
+   - quando forem usar: `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `MELHOR_ENVIO_TOKEN` e `MELHOR_ENVIO_FROM_CEP`.
+5. A cada `git push` na `main`, a Cloudflare publica sozinha.
 
-**Cloudflare:** também funciona, com o adaptador OpenNext (`@opennextjs/cloudflare`).
+**Domínio:** em **Settings → Domains & Routes → Add → Custom domain**. O domínio precisa estar na Cloudflare; troque os DNS no Registro.br para os da Cloudflare.
+
+**Testar localmente:** copie `.dev.vars.example` para `.dev.vars`, preencha e rode `npm run preview`.
+
+**Sem cache de páginas:** as páginas da loja são geradas na hora (`force-dynamic`), por isso não é preciso R2 nem outro serviço pago. As fotos usam o Cloudflare Images, cujo plano grátis cobre uma loja pequena.
 
 ## Virar app no futuro
 
