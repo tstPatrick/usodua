@@ -1,0 +1,5 @@
+# Copie para .dev.vars para testar localmente com "npm run preview" (simulador da Cloudflare)
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SERVER_SECRET=
+NEXT_PUBLIC_SITE_URL=http://localhost:8787

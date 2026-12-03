@@ -4,7 +4,8 @@ import Footer from "@/components/loja/Footer";
 import { WhatsIcon } from "@/components/loja/Icons";
 import { getCategories, getSettings } from "@/lib/catalog";
 
-export const revalidate = 30;
+// Sempre busca os dados na hora: produto novo aparece na loja na mesma hora
+export const dynamic = "force-dynamic";
 
 export default async function LojaLayout({ children }: { children: React.ReactNode }) {
   const [categories, s] = await Promise.all([getCategories(), getSettings()]);

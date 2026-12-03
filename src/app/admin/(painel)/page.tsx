@@ -7,12 +7,12 @@ export default async function AdminHome() {
   const supabase = await createClient();
   const since = new Date(); since.setDate(since.getDate() - 30);
   const [{ count: waiting }, { count: toShip }, { count: products }, { data: paid }, { data: low }, { data: recent }] = await Promise.all([
-    supabase.from("orders").select("id", { count: "exact", head: true }).eq("status", "aguardando_pagamento"),
-    supabase.from("orders").select("id", { count: "exact", head: true }).in("status", ["pago", "em_separacao"]),
+    supabase.from("orders").select("id", { count: "exact", head: true }).is("archived_at", null).eq("status", "aguardando_pagamento"),
+    supabase.from("orders").select("id", { count: "exact", head: true }).is("archived_at", null).in("status", ["pago", "em_separacao"]),
     supabase.from("products").select("id", { count: "exact", head: true }).eq("active", true),
     supabase.from("orders").select("total").not("paid_at", "is", null).gte("paid_at", since.toISOString()),
     supabase.from("product_variants").select("id, color, size, stock, products(name, id)").lte("stock", 2).order("stock").limit(8),
-    supabase.from("orders").select("id, number, customer_name, total, status, created_at").order("created_at", { ascending: false }).limit(6),
+    supabase.from("orders").select("id, number, customer_name, total, status, created_at").is("archived_at", null).order("created_at", { ascending: false }).limit(6),
   ]);
   const revenue = (paid ?? []).reduce((s, o) => s + Number(o.total), 0);
 

@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { brl, onlyDigits } from "@/lib/format";
 import { ORDER_STATUS, PAYMENT_LABEL, STATUS_COLOR, type OrderStatus } from "@/lib/types";
 import OrderActions from "@/components/admin/OrderActions";
+import OrderManage from "@/components/admin/OrderManage";
 
 export default async function PedidoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -64,7 +65,10 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
             {o.mp_payment_id && <p>Mercado Pago: pagamento {o.mp_payment_id} ({o.mp_status})</p>}
           </section>
         </div>
-        <OrderActions id={o.id} status={o.status} tracking={o.tracking_code} notes={o.notes} />
+        <div className="flex flex-col gap-6">
+          <OrderActions id={o.id} status={o.status} tracking={o.tracking_code} notes={o.notes} />
+          <OrderManage id={o.id} number={o.number} status={o.status} archived={!!o.archived_at} />
+        </div>
       </div>
     </div>
   );
