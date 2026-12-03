@@ -13,6 +13,9 @@
 	"images": {
 		"binding": "IMAGES"
 	},
+	// Mantém as variáveis cadastradas no painel da Cloudflare (Settings → Variables and Secrets)
+	// a cada novo deploy feito pelo GitHub
+	"keep_vars": true,
 	"observability": {
 		"enabled": true
 	}
