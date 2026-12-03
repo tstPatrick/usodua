@@ -33,7 +33,8 @@ export function createPublicClient() {
 }
 
 export function serverSecret() {
-  const s = process.env.SERVER_SECRET;
+  // trim: evita erro se a chave for colada com espaço ou quebra de linha no painel da hospedagem
+  const s = process.env.SERVER_SECRET?.trim();
   if (!s) throw new Error("SERVER_SECRET não configurado");
   return s;
 }
