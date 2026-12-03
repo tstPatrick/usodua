@@ -23,7 +23,7 @@ Outras telas do painel:
 - **Pedidos:** mudar o status, informar o código de rastreio e chamar o cliente no WhatsApp.
 - **Categorias**
 - **Cupons**
-- **Configurações:** aviso do topo, WhatsApp, frete fixo, frete grátis, desconto do Pix e foto da capa.
+- **Configurações:** aviso do topo, WhatsApp, frete fixo, frete grátis, prazo de entrega, desconto do Pix e foto da capa.
 
 O estoque só é descontado quando o pagamento é aprovado.
 
@@ -46,8 +46,7 @@ A loja só entrega em **Salvador e região metropolitana**. São 13 cidades:
 O site consulta o CEP no ViaCEP e recusa endereços fora dessa lista, tanto no cálculo de frete quanto ao fechar o pedido. A cidade gravada no pedido é sempre a do CEP.
 
 - **Cidades atendidas:** a lista fica em `src/lib/shipping.ts` (`DELIVERY_CITIES`).
-- **Prazo:** também em `src/lib/shipping.ts` (`LOCAL_DAYS`).
-- **Valor do frete e frete grátis:** ficam no painel, em Configurações.
+- **Valor do frete, frete grátis e prazo de entrega:** ficam no painel, em Configurações.
 
 ## Pedidos: arquivar e excluir
 

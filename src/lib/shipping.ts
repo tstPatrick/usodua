@@ -9,7 +9,7 @@ const DELIVERY_CITIES = [
   "salvador", "camacari", "candeias", "dias d'avila", "itaparica", "lauro de freitas", "madre de deus",
   "mata de sao joao", "pojuca", "sao francisco do conde", "sao sebastiao do passe", "simoes filho", "vera cruz",
 ];
-const LOCAL_DAYS = "1 a 3 dias úteis";
+const DEFAULT_DAYS = "1 a 3 dias úteis";
 
 /** Erro com mensagem que pode ser mostrada para a cliente. */
 export class ShippingError extends Error {}
@@ -57,11 +57,13 @@ export async function quoteShipping(cep: string, items: Item[], discount = 0): P
   if (!/^\d{8}$/.test(cep)) throw new ShippingError("CEP inválido");
   await checkDeliveryArea(cep);
   const lines = await loadCartLines(items);
-  const { data: s } = await createPublicClient().from("store_settings").select("free_shipping_min, flat_shipping").single();
+  const { data: s } = await createPublicClient().from("store_settings").select("free_shipping_min, flat_shipping, delivery_days").single();
+  // Prazo definido pela loja em Configurações
+  const days = s?.delivery_days?.trim() || DEFAULT_DAYS;
   const subtotal = lines.reduce((t, l) => t + l.unit * l.qty, 0);
 
   if (lines.length && subtotal - discount >= Number(s!.free_shipping_min)) {
-    return [{ id: "gratis", name: "Frete grátis", price: 0, days: LOCAL_DAYS }];
+    return [{ id: "gratis", name: "Frete grátis", price: 0, days }];
   }
 
   const token = process.env.MELHOR_ENVIO_TOKEN;
@@ -90,5 +92,5 @@ export async function quoteShipping(cep: string, items: Item[], discount = 0): P
       // se o Melhor Envio falhar, cai no frete fixo
     }
   }
-  return [{ id: "padrao", name: `Entrega em ${DELIVERY_AREA_TEXT}`, price: Number(s!.flat_shipping), days: LOCAL_DAYS }];
+  return [{ id: "padrao", name: `Entrega em ${DELIVERY_AREA_TEXT}`, price: Number(s!.flat_shipping), days }];
 }

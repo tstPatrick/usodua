@@ -27,6 +27,7 @@ export default function ConfigPage() {
 
   async function save() {
     setSaving(true);
+    if (!String(s!.delivery_days ?? "").trim()) { setSaving(false); return setMsg("Informe o prazo de entrega."); }
     const { error } = await supabase.from("store_settings").update({
       ...s, pix_discount: Number(s!.pix_discount), free_shipping_min: Number(s!.free_shipping_min),
       flat_shipping: Number(s!.flat_shipping), max_installments: Number(s!.max_installments),
@@ -45,6 +46,8 @@ export default function ConfigPage() {
         <label><span className="label">Frete grátis a partir de (R$)</span><input className="input" inputMode="decimal" value={s.free_shipping_min} onChange={(e) => set("free_shipping_min", e.target.value)} /></label>
         <label><span className="label">Frete fixo (R$)</span><input className="input" inputMode="decimal" value={s.flat_shipping} onChange={(e) => set("flat_shipping", e.target.value)} />
           <span className="text-xs text-muted">Usado quando o cálculo automático (Melhor Envio) não está ligado.</span></label>
+        <label className="sm:col-span-2"><span className="label">Prazo de entrega</span><input className="input" maxLength={60} value={s.delivery_days ?? ""} onChange={(e) => set("delivery_days", e.target.value)} placeholder="1 a 3 dias úteis" />
+          <span className="text-xs text-muted">Aparece no cálculo de frete e no checkout. Ex.: “1 a 3 dias úteis” ou “entrega no mesmo dia”.</span></label>
       </section>
       <section className="card p-5 flex flex-col gap-4">
         <h2 className="font-semibold text-wine">Página inicial</h2>
