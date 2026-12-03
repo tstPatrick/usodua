@@ -1,7 +1,7 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	// Nome do Worker na Cloudflare. O site fica em https://dua-loja.<sua-conta>.workers.dev
-	"name": "dua-loja",
+	// Nome do Worker na Cloudflare. O site fica em https://usodua.<sua-conta>.workers.dev
+	"name": "usodua",
 	"main": ".open-next/worker.js",
 	"compatibility_date": "2026-11-01",
 	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
