@@ -44,7 +44,7 @@ export default function CuponsPage() {
         <button className="btn-primary sm:col-span-3 justify-self-start">Criar cupom</button>
         {msg && <p role="status" className="text-sm text-muted sm:col-span-3">{msg}</p>}
       </form>
-      <div className="card overflow-x-auto">
+      <div className="card relative overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="text-muted border-b border-line"><tr><th className="p-3">Cupom</th><th className="p-3">Desconto</th><th className="p-3">Mínimo</th><th className="p-3">Usos</th><th className="p-3">Validade</th><th className="p-3">Ativo</th><th className="p-3"><span className="sr-only">Ações</span></th></tr></thead>
           <tbody>

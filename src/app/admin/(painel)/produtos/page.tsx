@@ -25,7 +25,7 @@ export default async function ProdutosPage({ searchParams }: { searchParams: Pro
         <button className="btn-dark h-11">Buscar</button>
       </form>
       {error && <p className="text-red-700">Erro ao carregar: {error.message}</p>}
-      <div className="card overflow-x-auto">
+      <div className="card relative overflow-x-auto">
         <table className="w-full text-left text-[15px]">
           <thead className="text-sm text-muted border-b border-line">
             <tr><th className="p-3">Produto</th><th className="p-3">Código</th><th className="p-3">Categoria</th><th className="p-3">Preço</th><th className="p-3">Estoque</th><th className="p-3">Status</th></tr>

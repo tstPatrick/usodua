@@ -1,4 +1,5 @@
 "use client";
+import ColorPicker from "./ColorPicker";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -316,15 +317,16 @@ export default function ProductForm({
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addColor(); } }} />
             </div>
             <div>
-              <label htmlFor="color-hex" className="text-xs text-muted">Tom</label>
-              <input id="color-hex" type="color" className="block h-11 w-14 rounded-xl border border-[#ebc9d2] bg-white p-1" value={newColor.hex} onChange={(e) => setNewColor((c) => ({ ...c, hex: e.target.value }))} />
+              <span className="block text-xs text-muted">Tom</span>
+              <ColorPicker hex={newColor.hex} name={newColor.name} photos={images.map((i) => i.url)} label="Escolher o tom da nova cor (conta-gotas e paleta)"
+                onPick={(v) => setNewColor({ hex: v.hex, name: v.name })} />
             </div>
             <button type="button" className="btn-dark h-11" onClick={addColor}>Adicionar cor</button>
           </div>
         </div>
 
         {colors.length > 0 && sizes.length > 0 ? (
-          <div className="overflow-x-auto rounded-xl border border-line">
+          <div className="relative overflow-x-auto rounded-xl border border-line">
             <table className="w-full text-sm">
               <thead className="bg-blush/60 text-wine">
                 <tr>
@@ -338,8 +340,9 @@ export default function ProductForm({
                   <tr key={c.key} className="border-t border-line">
                     <td className="p-2">
                       <div className="flex items-center gap-2 min-w-48">
-                        <input type="color" aria-label={`Tom da cor ${c.name}`} value={c.hex} className="h-9 w-10 rounded-lg border border-line bg-white p-0.5"
-                          onChange={(e) => setColors((cs) => cs.map((x) => x.key === c.key ? { ...x, hex: e.target.value } : x))} />
+                        <ColorPicker size="sm" hex={c.hex} name={c.name} label={`Escolher o tom da cor ${c.name}`}
+                          photos={[...images.filter((i) => i.colorKey === c.key), ...images.filter((i) => i.colorKey !== c.key)].map((i) => i.url)}
+                          onPick={(v) => setColors((cs) => cs.map((x) => x.key === c.key ? { ...x, hex: v.hex, name: v.name || x.name } : x))} />
                         <input aria-label="Nome da cor" className="input h-9" value={c.name}
                           onChange={(e) => setColors((cs) => cs.map((x) => x.key === c.key ? { ...x, name: e.target.value } : x))} />
                       </div>
@@ -406,7 +409,7 @@ export default function ProductForm({
 
       <Section title="5. Tabela de medidas (cm)" subtitle="Medidas da peça esticada na mesa. Deixe em branco o que não se aplica.">
         {sizes.length ? (
-          <div className="overflow-x-auto rounded-xl border border-line">
+          <div className="relative overflow-x-auto rounded-xl border border-line">
             <table className="w-full text-sm">
               <thead className="bg-blush/60 text-wine"><tr>
                 <th className="p-3 text-left">Tamanho</th><th className="p-3">Busto</th><th className="p-3">Cintura</th><th className="p-3">Quadril</th><th className="p-3">Comprimento</th><th className="p-3">Manga</th>

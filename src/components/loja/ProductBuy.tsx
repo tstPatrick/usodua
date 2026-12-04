@@ -54,7 +54,7 @@ export default function ProductBuy({ p, pixDiscount, installments }: { p: Produc
           {p.badge && <span className="absolute top-4 left-4 bg-white text-rose-dark text-xs font-semibold tracking-wider px-3 py-1.5 rounded-full uppercase">{BADGES[p.badge]}</span>}
         </div>
         {imgs.length > 1 && (
-          <div className="flex gap-2 overflow-x-auto">
+          <div className="flex gap-2 relative overflow-x-auto">
             {imgs.map((i, idx) => (
               <button key={i.id} onClick={() => setImgIdx(idx)} aria-label={`Foto ${idx + 1}`} aria-current={idx === imgIdx}
                 className={`relative w-20 h-24 shrink-0 rounded-xl overflow-hidden ${idx === imgIdx ? "ring-2 ring-rose" : "opacity-80"}`}>
@@ -141,7 +141,7 @@ export default function ProductBuy({ p, pixDiscount, installments }: { p: Produc
         {p.size_measures && p.size_measures.length > 0 && (
           <section id="medidas" className="scroll-mt-24">
             <h2 className="font-semibold text-wine mb-2">Tabela de medidas (cm)</h2>
-            <div className="overflow-x-auto rounded-xl border border-line">
+            <div className="relative overflow-x-auto rounded-xl border border-line">
               <table className="w-full text-sm text-center">
                 <thead className="bg-blush text-wine"><tr><th className="p-2 text-left">Tam.</th><th className="p-2">Busto</th><th className="p-2">Cintura</th><th className="p-2">Quadril</th><th className="p-2">Compr.</th><th className="p-2">Manga</th></tr></thead>
                 <tbody>

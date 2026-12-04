@@ -25,7 +25,7 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
         <Link href="/admin/pedidos?arquivados=1" className={`rounded-full px-4 py-2 text-sm border ${archived && !status ? "bg-wine text-white border-wine" : "border-line bg-white text-wine"}`}>Arquivados</Link>
       </nav>
       {archived && <p className="text-sm text-muted -mt-2">Mostrando pedidos arquivados. <Link href="/admin/pedidos" className="text-rose-dark underline">Voltar para os pedidos ativos</Link></p>}
-      <div className="card overflow-x-auto">
+      <div className="card relative overflow-x-auto">
         <table className="w-full text-left text-[15px]">
           <thead className="text-sm text-muted border-b border-line"><tr>
             <th className="p-3">Pedido</th><th className="p-3">Cliente</th><th className="p-3">Data</th><th className="p-3">Pagamento</th><th className="p-3">Total</th><th className="p-3">Status</th><th className="p-3"><span className="sr-only">Ações</span></th>
