@@ -19,7 +19,7 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
     <div className="flex flex-col gap-6 max-w-6xl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="h-serif text-4xl">Pedidos</h1>
-        {!!paid && <Link href="/admin/pedidos/etiquetas?status=pago" className="btn-outline">Etiquetas dos pedidos pagos ({paid})</Link>}
+        <Link href="/admin/pedidos/etiquetas?status=pago" className="btn-outline">Etiquetas de envio{paid ? ` (${paid} pagos)` : ""}</Link>
       </div>
       <nav aria-label="Filtrar por status" className="flex flex-wrap gap-2">
         <Link href="/admin/pedidos" className={`rounded-full px-4 py-2 text-sm border ${!status && !archived ? "bg-wine text-white border-wine" : "border-line bg-white text-wine"}`}>Todos</Link>
