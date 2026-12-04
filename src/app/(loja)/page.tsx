@@ -38,7 +38,7 @@ export default async function Home() {
             <h2 id="cats" className="h-serif text-3xl sm:text-4xl">Compre por categoria</h2>
             <Link href="/categoria/todos" className="text-sm font-medium text-rose-dark hover:underline">Ver tudo →</Link>
           </div>
-          <div className="flex gap-4 sm:gap-6 overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-[repeat(auto-fit,minmax(120px,1fr))]">
+          <div className="flex gap-4 sm:gap-6 relative overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-[repeat(auto-fit,minmax(120px,1fr))]">
             {categories.map((c) => {
               const img = catImg(c.id, c.image_url);
               return (

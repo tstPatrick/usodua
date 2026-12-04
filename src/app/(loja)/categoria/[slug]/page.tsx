@@ -24,7 +24,7 @@ export default async function CategoriaPage({ params, searchParams }: Props) {
 
   return (
     <div className="container-dua py-8 sm:py-12">
-      <nav aria-label="Categorias" className="flex gap-2 overflow-x-auto pb-3 -mx-4 px-4 sm:mx-0 sm:px-0">
+      <nav aria-label="Categorias" className="flex gap-2 relative overflow-x-auto pb-3 -mx-4 px-4 sm:mx-0 sm:px-0">
         <Link href="/categoria/todos" className={`shrink-0 rounded-full px-4 h-10 inline-flex items-center text-sm border ${slug === "todos" && !q ? "bg-wine text-white border-wine" : "bg-white text-wine border-line"}`}>Todos</Link>
         {categories.map((c) => (
           <Link key={c.id} href={`/categoria/${c.slug}`} className={`shrink-0 rounded-full px-4 h-10 inline-flex items-center text-sm border ${c.slug === slug ? "bg-wine text-white border-wine" : "bg-white text-wine border-line"}`}>{c.name}</Link>

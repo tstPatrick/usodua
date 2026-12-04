@@ -14,7 +14,7 @@ const items = [
 export default function AdminNav() {
   const path = usePathname();
   return (
-    <nav aria-label="Painel" className="flex md:flex-col gap-1 overflow-x-auto">
+    <nav aria-label="Painel" className="flex md:flex-col gap-1 relative overflow-x-auto">
       {items.map((i) => {
         const active = i.href === "/admin" ? path === "/admin" : path.startsWith(i.href);
         return (
