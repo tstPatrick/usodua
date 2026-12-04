@@ -1,5 +1,6 @@
 "use client";
 import ColorPicker from "./ColorPicker";
+import CategoryIcon from "@/components/CategoryIcon";
 import { useDetectedColors } from "./useDetectedColors";
 import { PART_LABEL, PART_SHORT, partFromCategory, type GarmentPart } from "@/lib/colorDetect";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -802,26 +803,5 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
       {children}
       {hint && <span className="block text-xs text-muted mt-1">{hint}</span>}
     </label>
-  );
-}
-
-/** Desenho simples da peça, pelo nome da categoria. */
-function CategoryIcon({ name }: { name: string }) {
-  const t = plain(name).toLowerCase();
-  const d =
-    /regata/.test(t) ? "M17 8v6q7 6 14 0V8M17 14q-4 4-4 10v16h22V24q0-6-4-10" :
-    /\btop/.test(t) ? "M15 14q9-5 18 0l2 12q-11 4-22 0z" :
-    /body|bodies/.test(t) ? "M17 8v6q7 6 14 0V8M17 14q-4 4-4 10v10l8 6h6l8-6V24q0-6-4-10" :
-    /manga longa|casaco|jaqueta|blazer|cardigan/.test(t) ? "M18 8l-9 6-3 22h5l3-16v20h20V20l3 16h5l-3-22-9-6q-6 5-12 0z" :
-    /tee|camiseta/.test(t) ? "M18 10l-8 5 3 5 4-2v14h14V18l4 2 3-5-8-5q-6 4-12 0z" :
-    /short|bermuda/.test(t) ? "M12 12h24l3 20h-12l-3-10-3 10H9z" :
-    /saia/.test(t) ? "M16 10h16l6 28H10z" :
-    /calca|legging|pantalona|jeans/.test(t) ? "M14 8h20l2 32h-8l-4-22-4 22h-8z" :
-    /vestido|macac/.test(t) ? "M18 6v6q6 5 12 0V6M18 12l-4 8 4 2-8 18h28l-8-18 4-2-4-8" :
-    "M18 8l-8 6 4 6 3-2v22h14V18l3 2 4-6-8-6q-6 5-12 0z";
-  return (
-    <svg viewBox="0 0 48 48" className="w-11 h-11" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" aria-hidden>
-      <path d={d} />
-    </svg>
   );
 }
