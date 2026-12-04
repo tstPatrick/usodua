@@ -24,7 +24,7 @@ Tudo roda nos planos gratuitos. O único custo fixo é o domínio `.com.br`; o M
 Outras telas do painel:
 
 - **Pedidos:** mudar o status, informar o código de rastreio e chamar o cliente no WhatsApp.
-- **Etiqueta de envio:** abra o pedido e toque em **Imprimir etiqueta de envio** (o botão fica em destaque quando o pedido está pago). A tela já vem com nome, endereço, bairro, telefone e complemento do pedido; dá para corrigir qualquer campo (só na etiqueta), mudar a mensagem do Instagram e tirar o QR code. Escolha **Térmica 10×15** ou **Folha A4** (4 por folha) e toque em **Baixar PDF**. Em **Pedidos**, o botão **Etiquetas de envio** junta as de todos os pedidos pagos num PDF só. O texto padrão e a impressora ficam em **Configurações → Etiqueta de envio**.
+- **Etiqueta de envio:** abra o pedido e toque em **Imprimir etiqueta de envio** (o botão fica em destaque quando o pedido está pago). A tela já vem com nome, endereço, bairro, telefone e complemento do pedido; dá para corrigir qualquer campo (só na etiqueta), mudar a mensagem do Instagram e tirar o QR code. Escolha **Térmica 10×15** ou **Folha A4** (4 por folha) e toque em **Baixar PDF**. Em **Pedidos**, marque as caixinhas dos pedidos e toque em **Gerar etiquetas** para imprimir várias de uma vez (no A4, 4 por folha); o botão **Etiquetas de envio** no topo junta as de todos os pedidos pagos. O texto padrão e a impressora ficam em **Configurações → Etiqueta de envio**.
 - **Categorias**
 - **Cupons**
 - **Configurações:** aviso do topo, WhatsApp, frete fixo, frete grátis, prazo de entrega, desconto do Pix e foto da capa.

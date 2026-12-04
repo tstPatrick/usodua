@@ -11,11 +11,11 @@ const fmtPhone = (p: string) => {
   return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : p;
 };
 
-export default async function EtiquetasPage({ searchParams }: { searchParams: Promise<{ ids?: string; status?: string }> }) {
+export default async function EtiquetasPage({ searchParams }: { searchParams: Promise<{ ids?: string | string[]; status?: string }> }) {
   const { ids, status } = await searchParams;
   const supabase = await createClient();
   let q = supabase.from("orders").select("id, number, customer_name, customer_phone, cep, street, street_number, complement, district, city, state, status, archived_at").order("number");
-  const list = (ids ?? "").split(",").map((s) => s.trim()).filter((s) => /^[0-9a-f-]{36}$/.test(s));
+  const list = [ids ?? ""].flat().join(",").split(",").map((s) => s.trim()).filter((s) => /^[0-9a-f-]{36}$/.test(s)).slice(0, 100);
   if (list.length) q = q.in("id", list);
   else q = q.eq("status", status === "em_separacao" ? "em_separacao" : "pago").is("archived_at", null);
   const [{ data: orders }, { data: s }] = await Promise.all([
