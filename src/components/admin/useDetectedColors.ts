@@ -1,25 +1,25 @@
 "use client";
 import { useEffect, useState } from "react";
-import { detectGarmentColors, type DetectedColor } from "@/lib/colorDetect";
+import { detectGarmentColors, type DetectedColor, type Detection, type GarmentPart } from "@/lib/colorDetect";
 
 export type ColorSuggestion = DetectedColor & { photos: number };
 
-/** Analisa as fotos (uma por vez, em segundo plano) e devolve as cores achadas em cada uma. */
-export function useDetectedColors(urls: string[]) {
-  const [found, setFound] = useState<Record<string, DetectedColor[]>>({});
-  const key = urls.join("|");
+const EMPTY: Detection = { main: [], others: [], mask: new Uint8Array(0), W: 0, H: 0, anchored: false };
+
+/** Analisa as fotos (uma por vez, em segundo plano) e devolve a cor da peça achada em cada uma. */
+export function useDetectedColors(urls: string[], part: GarmentPart) {
+  const [found, setFound] = useState<Record<string, Detection>>({});
+  const key = part + "#" + urls.join("|");
 
   useEffect(() => {
     let alive = true;
+    setFound({});
     (async () => {
       for (const u of urls) {
         if (!alive) return;
-        try {
-          const r = await detectGarmentColors(u);
-          if (alive) setFound((f) => (f[u] ? f : { ...f, [u]: r }));
-        } catch {
-          if (alive) setFound((f) => ({ ...f, [u]: [] }));
-        }
+        let r: Detection;
+        try { r = await detectGarmentColors(u, part); } catch { r = EMPTY; }
+        if (alive) setFound((f) => ({ ...f, [u]: r }));
       }
     })();
     return () => { alive = false; };
