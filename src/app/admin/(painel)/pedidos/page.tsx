@@ -13,10 +13,14 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
   q = archived ? q.not("archived_at", "is", null) : q.is("archived_at", null);
   if (status && status in ORDER_STATUS) q = q.eq("status", status);
   const { data: orders } = await q;
+  const { count: paid } = await supabase.from("orders").select("id", { count: "exact", head: true }).eq("status", "pago").is("archived_at", null);
 
   return (
     <div className="flex flex-col gap-6 max-w-6xl">
-      <h1 className="h-serif text-4xl">Pedidos</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="h-serif text-4xl">Pedidos</h1>
+        {!!paid && <Link href="/admin/pedidos/etiquetas?status=pago" className="btn-outline">Etiquetas dos pedidos pagos ({paid})</Link>}
+      </div>
       <nav aria-label="Filtrar por status" className="flex flex-wrap gap-2">
         <Link href="/admin/pedidos" className={`rounded-full px-4 py-2 text-sm border ${!status && !archived ? "bg-wine text-white border-wine" : "border-line bg-white text-wine"}`}>Todos</Link>
         {Object.entries(ORDER_STATUS).map(([k, v]) => (

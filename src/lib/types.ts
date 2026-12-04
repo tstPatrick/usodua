@@ -31,7 +31,10 @@ export type Settings = {
   pix_discount: number; free_shipping_min: number; flat_shipping: number; max_installments: number; delivery_days: string;
   announcement: string; hero_kicker: string; hero_title: string; hero_text: string; hero_image_url: string | null;
   whatsapp: string | null; instagram: string | null; contact_email: string | null;
+  label_title: string; label_message: string; label_format: LabelFormat;
 };
+
+export type LabelFormat = "termica" | "a4";
 
 export type OrderStatus = "aguardando_pagamento" | "pago" | "em_separacao" | "enviado" | "entregue" | "cancelado";
 

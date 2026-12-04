@@ -28,6 +28,7 @@ export default function ConfigPage() {
   async function save() {
     setSaving(true);
     if (!String(s!.delivery_days ?? "").trim()) { setSaving(false); return setMsg("Informe o prazo de entrega."); }
+    if (!s!.label_title?.trim() || !s!.label_message?.trim()) { setSaving(false); return setMsg("Preencha o título e o texto da etiqueta."); }
     const { error } = await supabase.from("store_settings").update({
       ...s, pix_discount: Number(s!.pix_discount), free_shipping_min: Number(s!.free_shipping_min),
       flat_shipping: Number(s!.flat_shipping), max_installments: Number(s!.max_installments),
@@ -68,6 +69,19 @@ export default function ConfigPage() {
         <label><span className="label">WhatsApp (com DDD)</span><input className="input" value={s.whatsapp ?? ""} onChange={(e) => set("whatsapp", e.target.value || null)} placeholder="11999999999" /></label>
         <label><span className="label">Instagram</span><input className="input" value={s.instagram ?? ""} onChange={(e) => set("instagram", e.target.value || null)} placeholder="@dua" /></label>
         <label><span className="label">E-mail</span><input className="input" value={s.contact_email ?? ""} onChange={(e) => set("contact_email", e.target.value || null)} /></label>
+      </section>
+      <section className="card p-5 flex flex-col gap-4">
+        <div>
+          <h2 className="font-semibold text-wine">Etiqueta de envio</h2>
+          <p className="text-xs text-muted">Mensagem impressa ao lado do QR code do Instagram. Dá para mudar em cada etiqueta antes de imprimir.</p>
+        </div>
+        <label><span className="label">Título</span><input className="input" maxLength={60} value={s.label_title ?? ""} onChange={(e) => set("label_title", e.target.value)} /></label>
+        <label><span className="label">Texto</span><textarea className="input h-20 py-2" maxLength={160} value={s.label_message ?? ""} onChange={(e) => set("label_message", e.target.value)} /></label>
+        <label className="sm:max-w-xs"><span className="label">Impressora</span>
+          <select className="input" value={s.label_format ?? "termica"} onChange={(e) => set("label_format", e.target.value)}>
+            <option value="termica">Térmica de etiqueta (10×15 cm)</option>
+            <option value="a4">Comum, folha A4 (4 por folha)</option>
+          </select></label>
       </section>
       <div className="flex items-center gap-4">
         <button className="btn-primary" onClick={save} disabled={saving}>{saving ? "Salvando…" : "Salvar"}</button>
