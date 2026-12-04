@@ -46,7 +46,10 @@ export default async function EtiquetasPage({ searchParams }: { searchParams: Pr
           instagram: s?.instagram ?? null,
         }} />
       ) : (
-        <p className="card p-10 text-center text-muted">Nenhum pedido pago esperando etiqueta.</p>
+        <div className="card p-10 text-center text-muted flex flex-col gap-2">
+          <p>Nenhum pedido pago esperando etiqueta agora.</p>
+          <p className="text-sm">Quando um pedido for pago, ele aparece aqui. Para imprimir a etiqueta de um pedido específico, abra o pedido em <Link href="/admin/pedidos" className="text-rose-dark underline">Pedidos</Link> e toque em <b>Imprimir etiqueta de envio</b>.</p>
+        </div>
       )}
     </div>
   );

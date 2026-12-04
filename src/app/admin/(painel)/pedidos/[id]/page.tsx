@@ -66,8 +66,11 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
           </section>
         </div>
         <div className="flex flex-col gap-6">
-          {["pago", "em_separacao", "enviado"].includes(o.status) && (
-            <Link href={`/admin/pedidos/etiquetas?ids=${o.id}`} className="btn-primary w-full">Imprimir etiqueta de envio</Link>
+          {o.status !== "cancelado" && (
+            <div className="flex flex-col gap-1">
+              <Link href={`/admin/pedidos/etiquetas?ids=${o.id}`} className={`${o.status === "aguardando_pagamento" ? "btn-outline" : "btn-primary"} w-full`}>Imprimir etiqueta de envio</Link>
+              {o.status === "aguardando_pagamento" && <p className="text-xs text-muted text-center">Este pedido ainda não foi pago. Confira antes de enviar.</p>}
+            </div>
           )}
           <OrderActions id={o.id} status={o.status} tracking={o.tracking_code} notes={o.notes} />
           <OrderManage id={o.id} number={o.number} status={o.status} archived={!!o.archived_at} />
