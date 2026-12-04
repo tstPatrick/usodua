@@ -1,27 +1,44 @@
 "use client";
 import ColorPicker from "./ColorPicker";
-import { mergeSuggestions, useDetectedColors, type ColorSuggestion } from "./useDetectedColors";
+import { useDetectedColors } from "./useDetectedColors";
 import { PART_LABEL, PART_SHORT, partFromCategory, type GarmentPart } from "@/lib/colorDetect";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { brl, makeSku, slugify } from "@/lib/format";
-import { resizeImage } from "@/lib/image";
+import { MIN_GOOD_SIDE, prepareImage } from "@/lib/image";
 import { BADGES, SIZES, type Badge, type Category, type ProductFull } from "@/lib/types";
 
 type ColorRow = { key: string; name: string; hex: string };
-type Img = { key: string; id?: string; url: string; path?: string; colorKey: string | null; file?: File };
+type Img = {
+  key: string; id?: string; url: string; path?: string; publicUrl?: string; colorKey: string | null;
+  file?: File; status: "uploading" | "ready" | "error";
+  /** foto nova esperando a cor ser lida para ir para o bloco certo */ auto: boolean;
+  width?: number; height?: number;
+};
 type MeasureRow = { bust: string; waist: string; hip: string; length: string; sleeve: string };
 
+const STEPS = ["Peça", "Fotos e cores", "Estoque", "Nome e preço", "Detalhes"];
 const uid = () => Math.random().toString(36).slice(2, 10);
 const num = (s: string) => (s.trim() === "" ? null : Number(s.replace(",", ".")));
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+const plain = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
+const same = (a: string, b: string) => plain(a).trim().toLowerCase() === plain(b).trim().toLowerCase();
+
+/** Código sugerido pelo nome: "Blusa Decote Coração" → BLU-DECO. */
+function suggestCode(name: string) {
+  const skip = new Set(["DE", "DA", "DO", "DAS", "DOS", "COM", "EM", "E", "A", "O"]);
+  const words = plain(name).toUpperCase().replace(/[^A-Z0-9 ]/g, " ").split(/\s+/).filter((w) => w && !skip.has(w));
+  return words.slice(0, 2).map((w, i) => w.slice(0, i === 0 ? 3 : 4)).join("-");
+}
 
 export default function ProductForm({
-  product, categories, pixDiscount,
-}: { product?: ProductFull; categories: Category[]; pixDiscount: number }) {
+  product, categories, pixDiscount, installments = 6,
+}: { product?: ProductFull; categories: Category[]; pixDiscount: number; installments?: number }) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
+  const editing = !!product;
 
   // ---------- estado inicial a partir do produto ----------
   const initialColors: ColorRow[] = useMemo(() => {
@@ -32,6 +49,8 @@ export default function ProductForm({
     return [...seen.values()];
   }, [product]);
 
+  const [step, setStep] = useState(1);
+  const [cats, setCats] = useState(categories);
   const [info, setInfo] = useState({
     code: product?.code ?? "", name: product?.name ?? "", category_id: product?.category_id ?? "",
     collection: product?.collection ?? "", description: product?.description ?? "", fabric: product?.fabric ?? "",
@@ -41,6 +60,7 @@ export default function ProductForm({
     featured: product?.featured ?? false, active: product?.active ?? true,
   });
   const set = (k: keyof typeof info, v: string | boolean) => setInfo((s) => ({ ...s, [k]: v }));
+  const [codeTouched, setCodeTouched] = useState(editing);
 
   const [colors, setColors] = useState<ColorRow[]>(initialColors);
   const [sizes, setSizes] = useState<string[]>(() => {
@@ -64,53 +84,88 @@ export default function ProductForm({
   });
   const [images, setImages] = useState<Img[]>(() =>
     [...(product?.product_images ?? [])].sort((a, b) => a.position - b.position).map((i) => ({
-      key: uid(), id: i.id, url: i.url, path: i.path,
+      key: uid(), id: i.id, url: i.url, path: i.path, publicUrl: i.url, status: "ready" as const, auto: false,
       colorKey: initialColors.find((c) => c.name === i.color)?.key ?? null,
     })),
   );
+  const imagesRef = useRef(images);
+  useEffect(() => { imagesRef.current = images; }, [images]);
   const [removed, setRemoved] = useState<{ id: string; path: string }[]>([]);
   const [newColor, setNewColor] = useState({ name: "", hex: "#f2a7be" });
   const [customSize, setCustomSize] = useState("");
   const [saving, setSaving] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-
-  // ---------- cores detectadas nas fotos ----------
-  // parte do corpo da peça à venda: vem da categoria (ou do nome); a pessoa pode trocar
-  const categoryName = categories.find((c) => c.id === info.category_id)?.name ?? "";
-  const autoPart = partFromCategory(categoryName, info.name);
-  const [partChoice, setPartChoice] = useState<GarmentPart | null>(null);
-  const part = partChoice ?? autoPart;
-  const { found: detected, pending: detecting } = useDetectedColors(images.map((i) => i.url), part);
-  const notAdded = (c: { name: string }) => !colors.some((x) => x.name.trim().toLowerCase() === c.name.toLowerCase());
-  const colorSuggestions = mergeSuggestions(images.map((i) => detected[i.url]?.main ?? [])).filter(notAdded).slice(0, 4);
-  const otherSuggestions = mergeSuggestions(images.map((i) => detected[i.url]?.others ?? []))
-    .filter((c) => notAdded(c) && !colorSuggestions.some((m) => m.name === c.name)).slice(0, 3);
-  function addSuggested(c: ColorSuggestion) {
-    if (colors.some((x) => x.name.trim().toLowerCase() === c.name.toLowerCase())) return;
-    setColors((cs) => [...cs, { key: uid(), name: c.name, hex: c.hex }]);
-    setMsg(null);
-  }
 
   const price = num(info.price) ?? 0;
   const promo = num(info.promo_price);
   const finalP = promo ?? price;
   const sku = (c: ColorRow, s: string) => makeSku(info.code || "COD", c.name, s);
 
+  // ---------- tipo de peça (para a cor ser lida da peça certa) ----------
+  const categoryName = cats.find((c) => c.id === info.category_id)?.name ?? "";
+  const autoPart = partFromCategory(categoryName, info.name);
+  const [partChoice, setPartChoice] = useState<GarmentPart | null>(null);
+  const part = partChoice ?? autoPart;
+
+  // ---------- cor lida em cada foto ----------
+  const { found: detected, pending: detecting } = useDetectedColors(images.map((i) => i.url), part);
+
+  // foto nova: assim que a cor é lida, vai para o bloco daquela cor (cria o bloco se a cor for nova)
+  useEffect(() => {
+    const ready = images.filter((i) => i.auto && detected[i.url]);
+    if (!ready.length) return;
+    const created: ColorRow[] = [];
+    const assign = new Map<string, string | null>();
+    for (const img of ready) {
+      const top = detected[img.url].main[0];
+      if (!top) { assign.set(img.key, null); continue; }
+      let c = [...colors, ...created].find((x) => same(x.name, top.name));
+      if (!c) { c = { key: uid(), name: top.name, hex: top.hex }; created.push(c); }
+      assign.set(img.key, c.key);
+    }
+    if (created.length) setColors((cs) => [...cs, ...created]);
+    setImages((imgs) => imgs.map((i) => (assign.has(i.key) ? { ...i, colorKey: assign.get(i.key)!, auto: false } : i)));
+  }, [detected, images, colors]);
+
+  // aviso ao sair com fotos novas ainda não salvas
+  const unsaved = images.some((i) => !i.id);
+  useEffect(() => {
+    if (!unsaved) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [unsaved]);
+
+  // ---------- categorias ----------
+  const [newCat, setNewCat] = useState<string | null>(null);
+  async function createCategory() {
+    const name = (newCat ?? "").trim();
+    if (!name) return;
+    const existing = cats.find((c) => same(c.name, name));
+    if (existing) { set("category_id", existing.id); setNewCat(null); return; }
+    const { data, error } = await supabase.from("categories")
+      .insert({ name, slug: slugify(name), position: cats.length }).select("*").single();
+    if (error) return setMsg({ type: "err", text: `Não foi possível criar a categoria: ${error.message}` });
+    setCats((cs) => [...cs, data as Category]);
+    set("category_id", (data as Category).id);
+    setNewCat(null);
+  }
+
   // ---------- cores e tamanhos ----------
   function addColor() {
     const name = newColor.name.trim();
     if (!name) return;
-    if (colors.some((c) => c.name.toLowerCase() === name.toLowerCase())) return setMsg({ type: "err", text: "Essa cor já foi adicionada." });
+    if (colors.some((c) => same(c.name, name))) return setMsg({ type: "err", text: "Essa cor já foi adicionada." });
     setColors((cs) => [...cs, { key: uid(), name, hex: newColor.hex }]);
     setNewColor({ name: "", hex: "#f2a7be" });
+    setMsg(null);
   }
   function removeColor(key: string) {
-    if (!confirm("Remover esta cor? As fotos dessa cor também serão removidas ao salvar.")) return;
+    const n = images.filter((i) => i.colorKey === key).length;
+    if (!confirm(n ? `Remover esta cor e as ${n} foto(s) dela?` : "Remover esta cor?")) return;
     setColors((cs) => cs.filter((c) => c.key !== key));
-    setImages((imgs) => {
-      imgs.filter((i) => i.colorKey === key && i.id).forEach((i) => setRemoved((r) => [...r, { id: i.id!, path: i.path! }]));
-      return imgs.filter((i) => i.colorKey !== key);
-    });
+    images.filter((i) => i.colorKey === key).forEach((i) => removeImage(i.key));
   }
   function toggleSize(s: string) {
     setSizes((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s].sort((a, b) => {
@@ -119,18 +174,36 @@ export default function ProductForm({
     })));
   }
 
-  // ---------- fotos ----------
-  function addFiles(colorKey: string | null, files: FileList | null) {
+  // ---------- fotos: envio na hora, em alta qualidade ----------
+  async function upload(key: string, file: File) {
+    setImages((imgs) => imgs.map((i) => (i.key === key ? { ...i, status: "uploading" } : i)));
+    try {
+      const prep = await prepareImage(file);
+      setImages((imgs) => imgs.map((i) => (i.key === key ? { ...i, width: prep.width, height: prep.height } : i)));
+      const path = `${product?.id ?? "novos"}/${Date.now()}-${uid()}.${prep.ext}`;
+      const up = await supabase.storage.from("produtos").upload(path, prep.blob, { contentType: prep.type, cacheControl: "31536000" });
+      if (up.error) throw up.error;
+      if (!imagesRef.current.some((i) => i.key === key)) { await supabase.storage.from("produtos").remove([path]); return; }
+      const publicUrl = supabase.storage.from("produtos").getPublicUrl(path).data.publicUrl;
+      setImages((imgs) => imgs.map((i) => (i.key === key ? { ...i, path, publicUrl, status: "ready" } : i)));
+    } catch {
+      setImages((imgs) => imgs.map((i) => (i.key === key ? { ...i, status: "error" } : i)));
+    }
+  }
+  function addFiles(colorKey: string | null, files: FileList | File[] | null) {
     if (!files) return;
-    const list = [...files].filter((f) => f.type.startsWith("image/"));
-    setImages((imgs) => [...imgs, ...list.map((f) => ({ key: uid(), url: URL.createObjectURL(f), colorKey, file: f }))]);
+    const all = [...files];
+    const list = all.filter((f) => /^image\/(jpeg|png|webp)$/.test(f.type));
+    if (list.length < all.length) setMsg({ type: "err", text: "Use fotos JPG, PNG ou WebP." });
+    const added: Img[] = list.map((f) => ({ key: uid(), url: URL.createObjectURL(f), colorKey, file: f, status: "uploading", auto: colorKey === null }));
+    setImages((imgs) => [...imgs, ...added]);
+    added.forEach((a) => upload(a.key, a.file!));
   }
   function moveImage(key: string, dir: -1 | 1) {
     setImages((imgs) => {
       const img = imgs.find((i) => i.key === key)!;
-      const group = imgs.filter((i) => i.colorKey === img.colorKey);
-      const idx = group.indexOf(img);
-      const swap = group[idx + dir];
+      const group = imgs.filter((i) => i.colorKey === img.colorKey && !i.auto);
+      const swap = group[group.indexOf(img) + dir];
       if (!swap) return imgs;
       const a = imgs.indexOf(img), b = imgs.indexOf(swap);
       const copy = [...imgs];
@@ -138,22 +211,53 @@ export default function ProductForm({
       return copy;
     });
   }
+  function setImageColor(key: string, colorKey: string | null) {
+    setImages((imgs) => imgs.map((i) => (i.key === key ? { ...i, colorKey, auto: false } : i)));
+  }
+  /** Move a foto para a cor com esse nome (cria a cor se não existir). */
+  function moveToNamed(key: string, name: string, hex: string) {
+    let c = colors.find((x) => same(x.name, name));
+    if (!c) { c = { key: uid(), name, hex }; const nc = c; setColors((cs) => [...cs, nc]); }
+    setImageColor(key, c.key);
+  }
   function removeImage(key: string) {
-    setImages((imgs) => {
-      const img = imgs.find((i) => i.key === key);
-      if (img?.id && img.path) setRemoved((r) => [...r, { id: img.id!, path: img.path! }]);
-      return imgs.filter((i) => i.key !== key);
-    });
+    const img = imagesRef.current.find((i) => i.key === key);
+    if (img?.id && img.path) setRemoved((r) => [...r, { id: img.id!, path: img.path! }]);
+    else if (img?.path) supabase.storage.from("produtos").remove([img.path]);
+    setImages((imgs) => imgs.filter((i) => i.key !== key));
+  }
+
+  // ---------- conferência de cada etapa ----------
+  function problem(n: number): string | null {
+    if (n === 1 && cats.length > 0 && !info.category_id) return "Escolha a categoria da peça.";
+    if (n === 2 && colors.length === 0) return images.length ? "Espere as cores das fotos ou adicione uma cor." : "Envie as fotos da peça (ou adicione uma cor sem foto).";
+    if (n === 3 && sizes.length === 0) return "Escolha pelo menos um tamanho.";
+    if (n === 4) {
+      if (!info.name.trim()) return "Escreva o nome do produto.";
+      if (!info.code.trim()) return "Preencha o código do produto.";
+      if (!(price > 0)) return "Informe o preço.";
+      if (promo !== null && promo >= price) return "O preço promocional deve ser menor que o preço normal.";
+    }
+    return null;
+  }
+  function go(n: number) { setMsg(null); setStep(n); window.scrollTo({ top: 0, behavior: "smooth" }); }
+  function next() {
+    const p = problem(step);
+    if (p) return setMsg({ type: "err", text: p });
+    go(step + 1);
   }
 
   // ---------- salvar ----------
-  async function save() {
+  async function save(publish?: boolean) {
     setMsg(null);
+    for (let n = 1; n <= 4; n++) {
+      const p = problem(n);
+      if (p) { setStep(n); return setMsg({ type: "err", text: p }); }
+    }
+    if (images.some((i) => i.status === "uploading")) return setMsg({ type: "err", text: "Espere as fotos terminarem de enviar." });
+    if (images.some((i) => i.status === "error")) { setStep(2); return setMsg({ type: "err", text: "Uma foto não foi enviada. Toque em “Tentar de novo” ou exclua a foto." }); }
     const code = info.code.trim().toUpperCase();
-    if (!code || !info.name.trim()) return setMsg({ type: "err", text: "Preencha o código e o nome do produto." });
-    if (!(price > 0)) return setMsg({ type: "err", text: "Informe o preço." });
-    if (promo !== null && promo >= price) return setMsg({ type: "err", text: "O preço promocional deve ser menor que o preço normal." });
-    if (!colors.length || !sizes.length) return setMsg({ type: "err", text: "Adicione pelo menos uma cor e um tamanho." });
+    const active = publish === undefined ? info.active : publish;
 
     setSaving(true);
     try {
@@ -162,7 +266,7 @@ export default function ProductForm({
         description: info.description || null, fabric: info.fabric || null, care: info.care || null,
         price, promo_price: promo, badge: info.badge || null, weight_g: num(info.weight_g),
         length_cm: num(info.length_cm), width_cm: num(info.width_cm), height_cm: num(info.height_cm),
-        model_info: info.model_info || null, featured: info.featured, active: info.active,
+        model_info: info.model_info || null, featured: info.featured, active,
       };
       let id = product?.id;
       if (id) {
@@ -178,8 +282,8 @@ export default function ProductForm({
       // variações (cor × tamanho)
       const existing = product?.product_variants ?? [];
       const wanted = colors.flatMap((c, ci) => sizes.map((s, si) => ({
-        color: c.name, color_hex: c.hex, size: s, stock: Math.max(0, parseInt(stock[`${c.key}|${s}`] || "0", 10) || 0),
-        sku: sku({ ...c, name: c.name }, s), position: ci * 100 + si,
+        color: c.name.trim(), color_hex: c.hex, size: s, stock: Math.max(0, parseInt(stock[`${c.key}|${s}`] || "0", 10) || 0),
+        sku: sku(c, s), position: ci * 100 + si,
       })));
       const toDelete = existing.filter((v) => !wanted.some((w) => w.color === v.color && w.size === v.size));
       if (toDelete.length) {
@@ -208,32 +312,32 @@ export default function ProductForm({
         if (error) throw error;
       }
 
-      // fotos: remove as excluídas, envia as novas, salva a ordem
+      // fotos: já foram enviadas; aqui só grava a cor e a ordem de cada uma
       if (removed.length) {
         await supabase.storage.from("produtos").remove(removed.map((r) => r.path));
         await supabase.from("product_images").delete().in("id", removed.map((r) => r.id));
       }
       const groups = [null, ...colors.map((c) => c.key)];
+      const savedIds = new Map<string, string>();
       for (const g of groups) {
         const list = images.filter((i) => i.colorKey === g);
+        const colorName = colors.find((c) => c.key === g)?.name.trim() ?? null;
         for (let pos = 0; pos < list.length; pos++) {
           const img = list[pos];
-          const colorName = colors.find((c) => c.key === g)?.name ?? null;
-          if (img.file) {
-            const blob = await resizeImage(img.file);
-            const path = `${id}/${Date.now()}-${uid()}.webp`;
-            const up = await supabase.storage.from("produtos").upload(path, blob, { contentType: "image/webp", cacheControl: "31536000" });
-            if (up.error) throw up.error;
-            const url = supabase.storage.from("produtos").getPublicUrl(path).data.publicUrl;
-            const { error } = await supabase.from("product_images").insert({ product_id: id, color: colorName, path, url, position: pos });
-            if (error) throw error;
-          } else if (img.id) {
+          if (img.id) {
             await supabase.from("product_images").update({ color: colorName, position: pos }).eq("id", img.id);
+          } else if (img.path && img.publicUrl) {
+            const { data, error } = await supabase.from("product_images")
+              .insert({ product_id: id, color: colorName, path: img.path, url: img.publicUrl, position: pos }).select("id").single();
+            if (error) throw error;
+            savedIds.set(img.key, data.id as string);
           }
         }
       }
 
-      setMsg({ type: "ok", text: "Produto salvo!" });
+      setImages((imgs) => imgs.map((i) => (savedIds.has(i.key) ? { ...i, id: savedIds.get(i.key) } : i)));
+      setRemoved([]);
+      setMsg({ type: "ok", text: active ? "Produto salvo!" : "Rascunho salvo. Ele não aparece na loja até você publicar." });
       if (!product) router.replace(`/admin/produtos/${id}?salvo=1`);
       else router.refresh();
     } catch (e) {
@@ -257,92 +361,208 @@ export default function ProductForm({
   }
 
   const totalStock = colors.reduce((s, c) => s + sizes.reduce((t, z) => t + (parseInt(stock[`${c.key}|${z}`] || "0", 10) || 0), 0), 0);
+  const pending = images.filter((i) => i.auto);
+  const general = images.filter((i) => !i.auto && i.colorKey === null);
+  const cover = images.find((i) => !i.auto && i.colorKey === colors[0]?.key) ?? images.find((i) => !i.auto);
+
+  const tile = (img: Img, idx: number, groupLen: number, color: ColorRow | null) => {
+    const det = detected[img.url];
+    const top = det?.main[0];
+    const small = img.width && img.height && Math.max(img.width, img.height) < MIN_GOOD_SIDE;
+    const mismatch = color && top && !same(top.name, color.name) ? top : null;
+    return (
+      <figure key={img.key} className="w-32 sm:w-36" data-testid="foto">
+        <div className="relative aspect-[4/5] rounded-xl overflow-hidden bg-blush">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={img.url} alt="" className="w-full h-full object-cover" />
+          {idx === 0 && color && <span className="absolute top-1.5 left-1.5 bg-white/95 text-[10px] font-semibold text-rose-dark rounded-full px-2 py-0.5">CAPA</span>}
+          {img.status === "uploading" && (
+            <span className="absolute left-2 right-2 bottom-2 h-1.5 rounded-full bg-white/70 overflow-hidden" role="status" aria-label="Enviando a foto">
+              <span className="block h-full w-1/3 bg-wine rounded-full animate-[upload_1.1s_ease-in-out_infinite]" />
+            </span>
+          )}
+          {img.status === "error" && (
+            <span className="absolute inset-0 bg-white/85 grid place-items-center text-center p-2 text-xs text-red-700">
+              <span>Falhou o envio<br />
+                <button type="button" className="underline font-semibold mt-1" onClick={() => img.file && upload(img.key, img.file)}>Tentar de novo</button>
+              </span>
+            </span>
+          )}
+          {!det && img.status !== "error" && (
+            <span className="absolute inset-x-0 top-0 bg-white/85 text-[11px] text-wine font-semibold text-center py-1">Lendo a cor…</span>
+          )}
+          {top && img.status !== "uploading" && (
+            <span className="absolute left-1.5 bottom-1.5 bg-white/95 rounded-full pl-0.5 pr-2 py-0.5 text-[11px] flex items-center gap-1">
+              <span className="w-3.5 h-3.5 rounded-full border border-black/15" style={{ background: top.hex }} />{top.name}
+            </span>
+          )}
+          {small && <span className="absolute top-1.5 right-1.5 bg-[#fff6e5] text-[#6b4a12] text-[10px] rounded-full px-2 py-0.5" title={`${img.width}×${img.height} px`}>Foto pequena</span>}
+        </div>
+        {mismatch && (
+          <button type="button" onClick={() => moveToNamed(img.key, mismatch.name, mismatch.hex)}
+            className="mt-1 w-full text-[11px] text-[#6b4a12] bg-[#fff6e5] rounded-lg px-1.5 py-1 text-left">
+            Parece <strong>{mismatch.name}</strong>. Mover?
+          </button>
+        )}
+        {!img.auto && (
+          <figcaption className="mt-1 flex flex-col gap-1">
+            <label className="sr-only" htmlFor={`cor-${img.key}`}>Cor desta foto</label>
+            <select id={`cor-${img.key}`} className="input h-8 text-xs px-2" value={img.colorKey ?? ""} onChange={(e) => setImageColor(img.key, e.target.value || null)}>
+              {colors.map((c) => <option key={c.key} value={c.key}>{c.name || "Sem nome"}</option>)}
+              <option value="">Todas as cores</option>
+            </select>
+            <span className="flex justify-between">
+              <button type="button" aria-label="Mover para a esquerda" onClick={() => moveImage(img.key, -1)} disabled={idx === 0} className="w-8 h-8 rounded-lg hover:bg-blush disabled:opacity-30">←</button>
+              <button type="button" aria-label="Excluir foto" onClick={() => removeImage(img.key)} className="w-8 h-8 rounded-lg text-red-700 hover:bg-red-50">✕</button>
+              <button type="button" aria-label="Mover para a direita" onClick={() => moveImage(img.key, 1)} disabled={idx === groupLen - 1} className="w-8 h-8 rounded-lg hover:bg-blush disabled:opacity-30">→</button>
+            </span>
+          </figcaption>
+        )}
+      </figure>
+    );
+  };
 
   // ---------- tela ----------
   return (
-    <div className="flex flex-col gap-6 max-w-5xl pb-28">
-      <Section title="1. Informações do produto">
-        <div className="grid sm:grid-cols-[180px_1fr] gap-4">
-          <Field label="Código do produto" hint="Ex.: REG-QUAD. Sem acento e sem espaço.">
-            <input className="input uppercase" value={info.code} onChange={(e) => set("code", e.target.value.toUpperCase().replace(/\s/g, "-"))} required />
-          </Field>
-          <Field label="Nome do produto">
-            <input className="input" value={info.name} onChange={(e) => set("name", e.target.value)} placeholder="Regata Alça Fina Decote Quadrado" required />
-          </Field>
-        </div>
-        <div className="grid sm:grid-cols-2 gap-4">
-          <Field label="Categoria">
-            <select className="input" value={info.category_id} onChange={(e) => set("category_id", e.target.value)}>
-              <option value="">Sem categoria</option>
-              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </Field>
-          <div role="group" aria-labelledby="part-label">
-            <span id="part-label" className="label">Qual peça está à venda nas fotos?</span>
+    <div className="flex flex-col gap-5 max-w-5xl pb-28">
+      <style>{`@keyframes upload{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}`}</style>
+      <nav aria-label="Etapas do cadastro">
+        <ol className="flex flex-wrap gap-2">
+          {STEPS.map((t, i) => {
+            const n = i + 1, on = n === step, done = n < step || (editing && n !== step);
+            return (
+              <li key={t}>
+                <button type="button" onClick={() => go(n)} aria-current={on ? "step" : undefined}
+                  className={`h-10 pl-1.5 pr-4 rounded-full border flex items-center gap-2 text-sm ${on ? "bg-wine text-white border-wine" : "bg-white text-ink border-line hover:border-rose-light"}`}>
+                  <span className={`w-7 h-7 rounded-full grid place-items-center text-xs font-semibold ${on ? "bg-white text-wine" : done ? "bg-rose text-white" : "bg-blush text-wine"}`}>{done && !on ? "✓" : n}</span>
+                  {t}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
+
+      {step === 1 && (
+        <Panel title="O que você vai cadastrar?" subtitle="Escolha a categoria da peça.">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-3" role="radiogroup" aria-label="Categoria">
+            {cats.map((c) => {
+              const on = info.category_id === c.id;
+              return (
+                <button key={c.id} type="button" role="radio" aria-checked={on} onClick={() => { set("category_id", c.id); setMsg(null); }}
+                  className={`rounded-2xl border p-3 flex flex-col items-center gap-2 text-sm ${on ? "border-2 border-wine bg-blush/60 text-wine font-medium" : "border-line bg-white text-ink hover:border-rose-light"}`}>
+                  <CategoryIcon name={c.name} />
+                  {c.name}
+                </button>
+              );
+            })}
+            {newCat === null ? (
+              <button type="button" onClick={() => setNewCat("")} className="rounded-2xl border-2 border-dashed border-rose-light p-3 text-sm text-rose-dark min-h-[104px]">+ Nova categoria</button>
+            ) : (
+              <div className="rounded-2xl border border-line bg-white p-3 flex flex-col gap-2 col-span-2">
+                <label htmlFor="nova-cat" className="text-sm text-wine font-medium">Nome da nova categoria</label>
+                <input id="nova-cat" className="input h-10" autoFocus value={newCat} placeholder="Shorts"
+                  onChange={(e) => setNewCat(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); createCategory(); } }} />
+                <div className="flex gap-2">
+                  <button type="button" className="btn-dark h-10 px-4" onClick={createCategory}>Criar</button>
+                  <button type="button" className="btn h-10 px-4 text-wine hover:bg-blush" onClick={() => setNewCat(null)}>Cancelar</button>
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="rounded-xl bg-blush/70 p-4 flex flex-col gap-2" role="group" aria-labelledby="part-label">
+            <span id="part-label" className="text-sm font-medium text-wine">Qual peça está à venda nas fotos?</span>
             <div className="flex flex-wrap gap-2">
               {(["top", "bottom", "full"] as GarmentPart[]).map((pt) => (
                 <button key={pt} type="button" aria-pressed={part === pt} onClick={() => setPartChoice(pt === autoPart ? null : pt)}
-                  className={`h-11 px-4 rounded-full border text-[15px] ${part === pt ? "bg-wine text-white border-wine" : "bg-white text-wine border-[#ebc9d2]"}`}>
+                  className={`h-10 px-4 rounded-full border text-sm ${part === pt ? "bg-wine text-white border-wine" : "bg-white text-wine border-[#ebc9d2]"}`}>
                   {PART_LABEL[pt]}
                 </button>
               ))}
             </div>
-            <p className="text-xs text-muted mt-1">
-              {partChoice ? "Escolhido por você." : categoryName ? `Marcado pela categoria “${categoryName}”.` : "Marcado pelo nome do produto."} Serve só para achar a cor da peça nas fotos, sem pegar o resto do look.
+            <p className="text-xs text-muted">
+              {partChoice ? "Escolhido por você." : categoryName ? `Marcado pela categoria “${categoryName}”.` : "Marcado pelo nome do produto."} Assim a cor é lida só da peça à venda, sem pegar o resto do look.
             </p>
           </div>
-          <Field label="Coleção (opcional)">
-            <input className="input" value={info.collection} onChange={(e) => set("collection", e.target.value)} placeholder="Verão 2027" />
-          </Field>
-        </div>
-        <Field label="Descrição" hint="2 a 3 linhas sobre a peça e como usar.">
-          <textarea className="input h-28 py-3" value={info.description} onChange={(e) => set("description", e.target.value)} />
-        </Field>
-        <div className="grid sm:grid-cols-2 gap-4">
-          <Field label="Tecido / composição"><input className="input" value={info.fabric} onChange={(e) => set("fabric", e.target.value)} placeholder="95% poliamida, 5% elastano" /></Field>
-          <Field label="Cuidados de lavagem"><input className="input" value={info.care} onChange={(e) => set("care", e.target.value)} placeholder="Lavar à mão em água fria" /></Field>
-        </div>
-      </Section>
+        </Panel>
+      )}
 
-      <Section title="2. Preço">
-        <div className="grid sm:grid-cols-3 gap-4">
-          <Field label="Preço (R$)"><input className="input" inputMode="decimal" value={info.price} onChange={(e) => set("price", e.target.value)} placeholder="52,00" /></Field>
-          <Field label="Preço promocional (R$)" hint="Opcional. Deixe vazio se não estiver em promoção."><input className="input" inputMode="decimal" value={info.promo_price} onChange={(e) => set("promo_price", e.target.value)} /></Field>
-          <Field label="Selo na vitrine">
-            <select className="input" value={info.badge} onChange={(e) => set("badge", e.target.value)}>
-              <option value="">Nenhum</option>
-              {Object.entries(BADGES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </Field>
-        </div>
-        {finalP > 0 && (
-          <p className="text-sm text-muted">
-            Na loja: <strong className="text-wine">{brl(finalP * (1 - pixDiscount))}</strong> no Pix · ou {brl(finalP)} em até 6x de {brl(finalP / 6)}
+      {step === 2 && (
+        <Panel title="Fotos e cores" subtitle="Envie as fotos de todas as cores juntas. O painel lê a cor de cada foto e separa por cor.">
+          <label htmlFor="up-geral"
+            onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(null, e.dataTransfer.files); }}
+            className={`block rounded-2xl border-2 border-dashed p-6 text-center cursor-pointer ${dragOver ? "border-wine bg-blush" : "border-rose-light bg-white hover:bg-blush/50"}`}>
+            <strong className="block text-wine text-lg">Arraste as fotos aqui ou toque para escolher</strong>
+            <span className="text-sm text-rose-dark">JPG, PNG ou WebP · enviadas em alta qualidade (até 2400 px)</span>
+          </label>
+          <input id="up-geral" type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only"
+            onChange={(e) => { addFiles(null, e.target.files); e.target.value = ""; }} />
+          <p className="text-xs text-muted -mt-2">
+            Lendo a cor da <strong>{PART_SHORT[part]}</strong>{part === "full" ? " inteira" : " do corpo"}.{" "}
+            <button type="button" className="underline text-rose-dark" onClick={() => go(1)}>Trocar</button>
           </p>
-        )}
-      </Section>
 
-      <Section title="3. Cores, tamanhos e estoque" subtitle={`${totalStock} peças em estoque`}>
-        <div>
-          <span className="label">Tamanhos disponíveis</span>
-          <div className="flex flex-wrap gap-2">
-            {[...SIZES, ...sizes.filter((s) => !SIZES.includes(s))].map((s) => (
-              <button type="button" key={s} onClick={() => toggleSize(s)} aria-pressed={sizes.includes(s)}
-                className={`h-11 min-w-12 px-4 rounded-xl border text-[15px] font-medium ${sizes.includes(s) ? "bg-wine text-white border-wine" : "bg-white text-wine border-[#ebc9d2]"}`}>
-                {s}
-              </button>
-            ))}
-            <div className="flex gap-1">
-              <label htmlFor="custom-size" className="sr-only">Outro tamanho</label>
-              <input id="custom-size" className="input w-28" placeholder="Outro (ex.: 36)" value={customSize} onChange={(e) => setCustomSize(e.target.value.toUpperCase())} />
-              <button type="button" className="btn-outline h-11 px-4" onClick={() => { const s = customSize.trim(); if (s && !sizes.includes(s)) setSizes((x) => [...x, s]); setCustomSize(""); }}>+</button>
+          {pending.length > 0 && (
+            <div className="rounded-2xl border border-line bg-white p-4" aria-live="polite">
+              <strong className="text-wine text-sm">Lendo as cores de {pending.length} foto(s)…</strong>
+              <div className="flex flex-wrap gap-3 mt-3">{pending.map((img, i) => tile(img, i + 1, pending.length, null))}</div>
             </div>
-          </div>
-        </div>
+          )}
 
-        <div>
-          <span className="label">Cores</span>
-          <div className="flex flex-wrap items-end gap-2">
+          {colors.length > 0 && pending.length === 0 && images.length > 0 && !detecting && (
+            <div className="rounded-xl bg-white border border-line px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1" role="status">
+              <span className="text-lg text-wine" aria-hidden>✓</span>
+              <strong className="text-wine">{colors.length === 1 ? "Fotos separadas em 1 cor" : `Fotos separadas em ${colors.length} cores`}</strong>
+              <span className="text-sm text-muted">Confira os nomes e o tom. Nada é publicado antes do fim.</span>
+            </div>
+          )}
+
+          {colors.map((c) => {
+            const list = images.filter((i) => !i.auto && i.colorKey === c.key);
+            const smallCount = list.filter((i) => i.width && i.height && Math.max(i.width, i.height) < MIN_GOOD_SIDE).length;
+            return (
+              <section key={c.key} className="rounded-2xl border border-line bg-white p-4 flex flex-col gap-3" aria-label={`Cor ${c.name}`}>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="w-11 h-11 rounded-xl border border-black/10 shrink-0" style={{ background: c.hex }} aria-hidden />
+                  <label className="sr-only" htmlFor={`nome-${c.key}`}>Nome da cor</label>
+                  <input id={`nome-${c.key}`} className="input h-10 w-44" value={c.name}
+                    onChange={(e) => setColors((cs) => cs.map((x) => (x.key === c.key ? { ...x, name: e.target.value } : x)))} />
+                  <ColorPicker variant="button" part={part} hex={c.hex} name={c.name} label={`Ajustar o tom da cor ${c.name}`}
+                    photos={[...list, ...images.filter((i) => i.colorKey !== c.key)].map((i) => i.url)}
+                    onPick={(v) => setColors((cs) => cs.map((x) => (x.key === c.key ? { ...x, hex: v.hex, name: v.name || x.name } : x)))} />
+                  <span className="text-xs rounded-full bg-blush text-wine px-3 py-1">{list.length} foto{list.length === 1 ? "" : "s"}{list.length ? " · a 1ª é a capa" : ""}</span>
+                  <button type="button" onClick={() => removeColor(c.key)} className="ml-auto text-sm text-red-700 hover:underline">Remover cor</button>
+                </div>
+                <div className="flex flex-wrap gap-3">
+                  {list.map((img, i) => tile(img, i, list.length, c))}
+                  <label htmlFor={`up-${c.key}`} className="w-32 sm:w-36 aspect-[4/5] rounded-xl border-2 border-dashed border-rose-light grid place-items-center text-center text-sm text-rose-dark cursor-pointer hover:bg-blush">
+                    + Foto<br />desta cor
+                  </label>
+                  <input id={`up-${c.key}`} type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only"
+                    onChange={(e) => { addFiles(c.key, e.target.files); e.target.value = ""; }} />
+                </div>
+                {smallCount > 0 && (
+                  <p className="text-sm rounded-xl bg-[#fff6e5] border border-[#f2d39a] text-[#6b4a12] px-3 py-2">
+                    {smallCount === 1 ? "1 foto é pequena" : `${smallCount} fotos são pequenas`} (menos de {MIN_GOOD_SIDE} px) e pode{smallCount === 1 ? "" : "m"} ficar borrada{smallCount === 1 ? "" : "s"} na loja. Se tiver, envie uma maior.
+                  </p>
+                )}
+              </section>
+            );
+          })}
+
+          {general.length > 0 && (
+            <section className="rounded-2xl border border-line bg-white p-4 flex flex-col gap-3" aria-label="Fotos de todas as cores">
+              <div>
+                <strong className="text-wine">Fotos de todas as cores</strong>
+                <p className="text-xs text-muted">Aparecem em qualquer cor escolhida na loja. Se a foto é de uma cor só, escolha a cor embaixo dela.</p>
+              </div>
+              <div className="flex flex-wrap gap-3">{general.map((img, i) => tile(img, i, general.length, null))}</div>
+            </section>
+          )}
+
+          <div className="rounded-2xl border border-dashed border-rose-light p-4 flex flex-wrap items-end gap-2">
+            <div className="w-full text-sm text-muted">{colors.length ? "Faltou uma cor sem foto?" : "Ainda sem fotos? Você pode adicionar a cor à mão."}</div>
             <div>
               <label htmlFor="color-name" className="text-xs text-muted">Nome da cor</label>
               <input id="color-name" className="input w-48" value={newColor.name} placeholder="Off White"
@@ -354,213 +574,224 @@ export default function ProductForm({
               <ColorPicker part={part} hex={newColor.hex} name={newColor.name} photos={images.map((i) => i.url)} label="Escolher o tom da nova cor (conta-gotas e paleta)"
                 onPick={(v) => setNewColor({ hex: v.hex, name: v.name })} />
             </div>
-            <button type="button" className="btn-dark h-11" onClick={addColor}>Adicionar cor</button>
+            <button type="button" className="btn-outline h-11" onClick={addColor}>+ Adicionar cor</button>
           </div>
-        </div>
+        </Panel>
+      )}
 
-        {images.length > 0 && (
-          <DetectedPanel suggestions={colorSuggestions} others={otherSuggestions} part={part} detecting={detecting} onAdd={addSuggested} hasColors={colors.length > 0} />
-        )}
-
-        {colors.length > 0 && sizes.length > 0 ? (
-          <div className="relative overflow-x-auto rounded-xl border border-line">
-            <table className="w-full text-sm">
-              <thead className="bg-blush/60 text-wine">
-                <tr>
-                  <th className="p-3 text-left">Cor</th>
-                  {sizes.map((s) => <th key={s} className="p-3 text-center">{s}</th>)}
-                  <th className="p-3"><span className="sr-only">Ações</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {colors.map((c) => (
-                  <tr key={c.key} className="border-t border-line">
-                    <td className="p-2">
-                      <div className="flex items-center gap-2 min-w-48">
-                        <ColorPicker part={part} size="sm" hex={c.hex} name={c.name} label={`Escolher o tom da cor ${c.name}`}
-                          photos={[...images.filter((i) => i.colorKey === c.key), ...images.filter((i) => i.colorKey !== c.key)].map((i) => i.url)}
-                          onPick={(v) => setColors((cs) => cs.map((x) => x.key === c.key ? { ...x, hex: v.hex, name: v.name || x.name } : x))} />
-                        <input aria-label="Nome da cor" className="input h-9" value={c.name}
-                          onChange={(e) => setColors((cs) => cs.map((x) => x.key === c.key ? { ...x, name: e.target.value } : x))} />
-                      </div>
-                    </td>
-                    {sizes.map((s) => (
-                      <td key={s} className="p-2 text-center">
-                        <input aria-label={`Estoque ${c.name} ${s}`} inputMode="numeric" className="input h-9 w-16 text-center px-1"
-                          value={stock[`${c.key}|${s}`] ?? ""} placeholder="0"
-                          onChange={(e) => setStock((st) => ({ ...st, [`${c.key}|${s}`]: e.target.value.replace(/\D/g, "") }))} />
-                        <span className="block text-[10px] text-muted mt-1">{sku(c, s)}</span>
-                      </td>
-                    ))}
-                    <td className="p-2 text-right">
-                      <button type="button" onClick={() => removeColor(c.key)} className="text-sm text-red-700 hover:underline px-2 py-2">Remover</button>
-                    </td>
+      {step === 3 && (
+        <Panel title="Tamanhos e estoque" subtitle={`${totalStock} peças em estoque. O código de cada variação (SKU) é criado sozinho.`}>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Tamanhos disponíveis">
+            {[...SIZES, ...sizes.filter((s) => !SIZES.includes(s))].map((s) => (
+              <button type="button" key={s} onClick={() => toggleSize(s)} aria-pressed={sizes.includes(s)}
+                className={`h-11 min-w-12 px-4 rounded-xl border text-[15px] font-medium ${sizes.includes(s) ? "bg-wine text-white border-wine" : "bg-white text-wine border-[#ebc9d2]"}`}>
+                {s}
+              </button>
+            ))}
+            <div className="flex gap-1">
+              <label htmlFor="custom-size" className="sr-only">Outro tamanho</label>
+              <input id="custom-size" className="input w-28" placeholder="Outro (ex.: 36)" value={customSize} onChange={(e) => setCustomSize(e.target.value.toUpperCase())} />
+              <button type="button" aria-label="Adicionar tamanho" className="btn-outline h-11 px-4" onClick={() => { const s = customSize.trim(); if (s && !sizes.includes(s)) setSizes((x) => [...x, s]); setCustomSize(""); }}>+</button>
+            </div>
+          </div>
+          {colors.length === 0 ? (
+            <p className="text-sm text-muted">Nenhuma cor ainda. <button type="button" className="underline text-rose-dark" onClick={() => go(2)}>Volte para Fotos e cores</button>.</p>
+          ) : sizes.length > 0 ? (
+            <div className="relative overflow-x-auto rounded-xl border border-line bg-white">
+              <table className="w-full text-sm">
+                <thead className="bg-blush/60 text-wine">
+                  <tr>
+                    <th className="p-3 text-left">Cor</th>
+                    {sizes.map((s) => <th key={s} className="p-3 text-center">{s}</th>)}
+                    <th className="p-3 text-center">Total</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="text-sm text-muted">Escolha os tamanhos e adicione as cores para preencher o estoque.</p>
-        )}
-      </Section>
+                </thead>
+                <tbody>
+                  {colors.map((c) => (
+                    <tr key={c.key} className="border-t border-line">
+                      <td className="p-3"><span className="flex items-center gap-2 whitespace-nowrap"><span className="w-4 h-4 rounded-full border border-black/15" style={{ background: c.hex }} />{c.name}</span></td>
+                      {sizes.map((s) => (
+                        <td key={s} className="p-2 text-center">
+                          <input aria-label={`Estoque ${c.name} ${s}`} inputMode="numeric" className="input h-9 w-16 text-center px-1"
+                            value={stock[`${c.key}|${s}`] ?? ""} placeholder="0"
+                            onChange={(e) => setStock((st) => ({ ...st, [`${c.key}|${s}`]: e.target.value.replace(/\D/g, "") }))} />
+                          <span className="block text-[10px] text-muted mt-1">{sku(c, s)}</span>
+                        </td>
+                      ))}
+                      <td className="p-3 text-center font-semibold text-wine">{sizes.reduce((t, z) => t + (parseInt(stock[`${c.key}|${z}`] || "0", 10) || 0), 0)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className="text-sm text-muted">Toque nos tamanhos que a peça tem.</p>}
+          <p className="text-xs text-muted">Deixe 0 no que acabou: o tamanho aparece como esgotado na loja.</p>
+        </Panel>
+      )}
 
-      <Section title="4. Fotos" subtitle="A primeira foto de cada cor é a capa da vitrine. Use fotos verticais (4:5).">
-        {colors.length === 0 && <p className="text-sm text-muted">Adicione as cores primeiro para separar as fotos por cor.</p>}
-        {[...colors.map((c) => ({ key: c.key as string | null, label: c.name, hex: c.hex })), { key: null, label: "Fotos gerais (todas as cores)", hex: "" }].map((g) => {
-          const list = images.filter((i) => i.colorKey === g.key);
-          const inputId = `up-${g.key ?? "geral"}`;
-          return (
-            <div key={g.key ?? "geral"} className="rounded-xl border border-line p-4">
-              <div className="flex items-center gap-2 mb-3">
-                {g.hex && <span className="w-4 h-4 rounded-full border border-line" style={{ background: g.hex }} />}
-                <strong className="text-wine">{g.label}</strong>
-                <span className="text-xs text-muted">{list.length} foto(s)</span>
+      {step === 4 && (
+        <Panel title="Nome e preço">
+          <div className="grid md:grid-cols-[minmax(0,1fr)_260px] gap-6">
+            <div className="flex flex-col gap-4">
+              <Field label="Nome do produto">
+                <input className="input" value={info.name} placeholder="Blusa Decote Coração"
+                  onChange={(e) => { set("name", e.target.value); if (!codeTouched) set("code", suggestCode(e.target.value)); }} />
+              </Field>
+              <Field label="Código do produto" hint={codeTouched ? "Sem acento e sem espaço." : "Sugerido pelo nome. Pode trocar."}>
+                <input className="input uppercase" value={info.code} onChange={(e) => { setCodeTouched(true); set("code", e.target.value.toUpperCase().replace(/\s/g, "-")); }} />
+              </Field>
+              <div className="grid sm:grid-cols-2 gap-4">
+                <Field label="Preço (R$)"><input className="input" inputMode="decimal" value={info.price} onChange={(e) => set("price", e.target.value)} placeholder="89,90" /></Field>
+                <Field label="Preço promocional (R$)" hint="Opcional. Deixe vazio se não estiver em promoção."><input className="input" inputMode="decimal" value={info.promo_price} onChange={(e) => set("promo_price", e.target.value)} /></Field>
               </div>
-              {g.key === null && list.length > 0 && colorSuggestions.length > 0 && (
-                <DetectedPanel suggestions={colorSuggestions} others={otherSuggestions} part={part} detecting={detecting} onAdd={addSuggested} hasColors={colors.length > 0} compact />
-              )}
-              <div className="flex flex-wrap gap-3">
-                {list.map((img, idx) => (
-                  <figure key={img.key} className="w-28">
-                    <div className="relative w-28 h-36 rounded-lg overflow-hidden bg-blush">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={img.url} alt="" className="w-full h-full object-cover" />
-                      {idx === 0 && <span className="absolute top-1 left-1 bg-white/95 text-[10px] font-semibold text-rose-dark rounded-full px-2 py-0.5">CAPA</span>}
-                      {img.file && <span className="absolute bottom-1 left-1 bg-wine text-white text-[10px] rounded-full px-2 py-0.5">nova</span>}
-                      {!!detected[img.url]?.main.length && (
-                        <span className="absolute bottom-1 right-1 flex gap-0.5 rounded-full bg-white/90 p-0.5" title={"Cor da peça: " + detected[img.url].main.map((c) => c.name).join(", ")}>
-                          {detected[img.url].main.map((c) => <span key={c.name} className="w-3 h-3 rounded-full border border-black/15" style={{ background: c.hex }} />)}
-                        </span>
-                      )}
-                    </div>
-                    <figcaption className="flex justify-between mt-1">
-                      <button type="button" aria-label="Mover para a esquerda" onClick={() => moveImage(img.key, -1)} disabled={idx === 0} className="w-8 h-8 rounded-lg hover:bg-blush disabled:opacity-30">←</button>
-                      <button type="button" aria-label="Excluir foto" onClick={() => removeImage(img.key)} className="w-8 h-8 rounded-lg text-red-700 hover:bg-red-50">✕</button>
-                      <button type="button" aria-label="Mover para a direita" onClick={() => moveImage(img.key, 1)} disabled={idx === list.length - 1} className="w-8 h-8 rounded-lg hover:bg-blush disabled:opacity-30">→</button>
-                    </figcaption>
-                  </figure>
-                ))}
-                <label htmlFor={inputId} className="w-28 h-36 rounded-lg border-2 border-dashed border-rose-light grid place-items-center text-center text-sm text-rose-dark cursor-pointer hover:bg-blush">
-                  + Adicionar<br />fotos
-                </label>
-                <input id={inputId} type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only"
-                  onChange={(e) => { addFiles(g.key, e.target.files); e.target.value = ""; }} />
+              <div role="group" aria-labelledby="selo-label">
+                <span id="selo-label" className="label">Selo na vitrine</span>
+                <div className="flex flex-wrap gap-2">
+                  {[["", "Nenhum"], ...Object.entries(BADGES)].map(([k, v]) => (
+                    <button key={k} type="button" aria-pressed={info.badge === k} onClick={() => set("badge", k)}
+                      className={`h-10 px-4 rounded-full border text-sm ${info.badge === k ? "bg-wine text-white border-wine" : "bg-white text-wine border-[#ebc9d2]"}`}>{v}</button>
+                  ))}
+                </div>
               </div>
             </div>
-          );
-        })}
-      </Section>
-
-      <Section title="5. Tabela de medidas (cm)" subtitle="Medidas da peça esticada na mesa. Deixe em branco o que não se aplica.">
-        {sizes.length ? (
-          <div className="relative overflow-x-auto rounded-xl border border-line">
-            <table className="w-full text-sm">
-              <thead className="bg-blush/60 text-wine"><tr>
-                <th className="p-3 text-left">Tamanho</th><th className="p-3">Busto</th><th className="p-3">Cintura</th><th className="p-3">Quadril</th><th className="p-3">Comprimento</th><th className="p-3">Manga</th>
-              </tr></thead>
-              <tbody>
-                {sizes.map((s) => (
-                  <tr key={s} className="border-t border-line">
-                    <td className="p-3 font-semibold text-wine">{s}</td>
-                    {(["bust", "waist", "hip", "length", "sleeve"] as const).map((k) => (
-                      <td key={k} className="p-2 text-center">
-                        <input aria-label={`${k} ${s}`} inputMode="decimal" className="input h-9 w-20 text-center px-1"
-                          value={measures[s]?.[k] ?? ""}
-                          onChange={(e) => setMeasures((m) => ({ ...m, [s]: { ...(m[s] ?? { bust: "", waist: "", hip: "", length: "", sleeve: "" }), [k]: e.target.value } }))} />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div>
+              <span className="block text-xs text-muted mb-2">Assim vai aparecer na loja</span>
+              <div className="card overflow-hidden">
+                <div className="relative aspect-[4/5] bg-blush">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {cover && <img src={cover.url} alt="" className="w-full h-full object-cover" />}
+                  {info.badge && <span className="absolute top-3 left-3 bg-white text-rose-dark text-[11px] font-semibold tracking-wider px-3 py-1 rounded-full uppercase">{BADGES[info.badge as Badge]}</span>}
+                </div>
+                <div className="p-3 flex flex-col gap-1">
+                  <div className="flex gap-1.5">{colors.map((c) => <span key={c.key} title={c.name} className="w-3.5 h-3.5 rounded-full ring-1 ring-inset ring-black/15" style={{ background: c.hex }} />)}</div>
+                  <span className="text-[15px] text-ink">{info.name || "Nome do produto"}</span>
+                  {finalP > 0 ? (
+                    <>
+                      <span><strong className="text-lg text-wine">{brl(finalP * (1 - pixDiscount))}</strong> <span className="text-xs text-muted">no Pix</span></span>
+                      <span className="text-xs text-muted">{promo ? <s className="mr-1">{brl(price)}</s> : null}ou {installments}x de {brl(finalP / installments)}</span>
+                    </>
+                  ) : <span className="text-xs text-muted">Digite o preço</span>}
+                </div>
+              </div>
+            </div>
           </div>
-        ) : <p className="text-sm text-muted">Escolha os tamanhos na seção 3.</p>}
-        <Field label="Informação da modelo" hint="Aparece na página do produto.">
-          <input className="input" value={info.model_info} onChange={(e) => set("model_info", e.target.value)} placeholder="A modelo tem 1,68 m e veste P" />
-        </Field>
-      </Section>
+        </Panel>
+      )}
 
-      <Section title="6. Envio" subtitle="Peça já embalada. Usado para calcular o frete.">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <Field label="Peso (g)"><input className="input" inputMode="numeric" value={info.weight_g} onChange={(e) => set("weight_g", e.target.value)} placeholder="150" /></Field>
-          <Field label="Comprimento (cm)"><input className="input" inputMode="decimal" value={info.length_cm} onChange={(e) => set("length_cm", e.target.value)} placeholder="20" /></Field>
-          <Field label="Largura (cm)"><input className="input" inputMode="decimal" value={info.width_cm} onChange={(e) => set("width_cm", e.target.value)} placeholder="15" /></Field>
-          <Field label="Altura (cm)"><input className="input" inputMode="decimal" value={info.height_cm} onChange={(e) => set("height_cm", e.target.value)} placeholder="3" /></Field>
-        </div>
-      </Section>
-
-      <Section title="7. Visibilidade">
-        <label className="flex items-center gap-3 text-[15px]">
-          <input type="checkbox" className="w-5 h-5 accent-[#b04f6b]" checked={info.active} onChange={(e) => set("active", e.target.checked)} />
-          Mostrar este produto no site
-        </label>
-        <label className="flex items-center gap-3 text-[15px]">
-          <input type="checkbox" className="w-5 h-5 accent-[#b04f6b]" checked={info.featured} onChange={(e) => set("featured", e.target.checked)} />
-          Mostrar em “Destaques DUA” na página inicial
-        </label>
-      </Section>
+      {step === 5 && (
+        <Panel title="Detalhes" subtitle="Tudo aqui é opcional, mas ajuda a vender.">
+          <Fold title="Descrição" hint={info.description ? "Preenchida" : "2 a 3 linhas sobre a peça"}>
+            <textarea aria-label="Descrição" className="input h-28 py-3" value={info.description} onChange={(e) => set("description", e.target.value)} placeholder="Blusa de malha com decote coração. Combina com jeans e saia." />
+          </Fold>
+          <Fold title="Tecido e cuidados" hint={info.fabric || "Ex.: 95% poliamida"}>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <Field label="Tecido / composição"><input className="input" value={info.fabric} onChange={(e) => set("fabric", e.target.value)} placeholder="95% poliamida, 5% elastano" /></Field>
+              <Field label="Cuidados de lavagem"><input className="input" value={info.care} onChange={(e) => set("care", e.target.value)} placeholder="Lavar à mão em água fria" /></Field>
+            </div>
+          </Fold>
+          <Fold title="Tabela de medidas" hint="Busto, cintura, comprimento">
+            {sizes.length ? (
+              <div className="relative overflow-x-auto rounded-xl border border-line">
+                <table className="w-full text-sm">
+                  <thead className="bg-blush/60 text-wine"><tr>
+                    <th className="p-3 text-left">Tamanho</th><th className="p-3">Busto</th><th className="p-3">Cintura</th><th className="p-3">Quadril</th><th className="p-3">Comprimento</th><th className="p-3">Manga</th>
+                  </tr></thead>
+                  <tbody>
+                    {sizes.map((s) => (
+                      <tr key={s} className="border-t border-line">
+                        <td className="p-3 font-semibold text-wine">{s}</td>
+                        {(["bust", "waist", "hip", "length", "sleeve"] as const).map((k) => (
+                          <td key={k} className="p-2 text-center">
+                            <input aria-label={`${k} ${s}`} inputMode="decimal" className="input h-9 w-20 text-center px-1"
+                              value={measures[s]?.[k] ?? ""}
+                              onChange={(e) => setMeasures((m) => ({ ...m, [s]: { ...(m[s] ?? { bust: "", waist: "", hip: "", length: "", sleeve: "" }), [k]: e.target.value } }))} />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <p className="text-sm text-muted">Escolha os tamanhos na etapa Estoque.</p>}
+            <p className="text-xs text-muted">Medidas da peça esticada na mesa, em cm.</p>
+            <Field label="Informação da modelo" hint="Aparece na página do produto.">
+              <input className="input" value={info.model_info} onChange={(e) => set("model_info", e.target.value)} placeholder="A modelo tem 1,68 m e veste P" />
+            </Field>
+          </Fold>
+          <Fold title="Peso e embalagem" hint="Usado no frete">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <Field label="Peso (g)"><input className="input" inputMode="numeric" value={info.weight_g} onChange={(e) => set("weight_g", e.target.value)} placeholder="150" /></Field>
+              <Field label="Comprimento (cm)"><input className="input" inputMode="decimal" value={info.length_cm} onChange={(e) => set("length_cm", e.target.value)} placeholder="20" /></Field>
+              <Field label="Largura (cm)"><input className="input" inputMode="decimal" value={info.width_cm} onChange={(e) => set("width_cm", e.target.value)} placeholder="15" /></Field>
+              <Field label="Altura (cm)"><input className="input" inputMode="decimal" value={info.height_cm} onChange={(e) => set("height_cm", e.target.value)} placeholder="3" /></Field>
+            </div>
+          </Fold>
+          <Fold title="Coleção" hint={info.collection || "Opcional"}>
+            <Field label="Coleção"><input className="input" value={info.collection} onChange={(e) => set("collection", e.target.value)} placeholder="Verão 2027" /></Field>
+          </Fold>
+          <div className="rounded-xl border border-line bg-white p-4 flex flex-col gap-3">
+            <strong className="text-wine">Mostrar na loja</strong>
+            {editing && (
+              <label className="flex items-center gap-3 text-[15px]">
+                <input type="checkbox" className="w-5 h-5 accent-[#b04f6b]" checked={info.active} onChange={(e) => set("active", e.target.checked)} />
+                Mostrar este produto no site
+              </label>
+            )}
+            <label className="flex items-center gap-3 text-[15px]">
+              <input type="checkbox" className="w-5 h-5 accent-[#b04f6b]" checked={info.featured} onChange={(e) => set("featured", e.target.checked)} />
+              Destacar em “Destaques DUA” na página inicial
+            </label>
+          </div>
+          {editing && (
+            <button type="button" onClick={remove} disabled={saving} className="self-start text-sm text-red-700 hover:underline">Excluir este produto</button>
+          )}
+        </Panel>
+      )}
 
       <div className="fixed bottom-0 left-0 right-0 md:left-60 bg-white/95 backdrop-blur border-t border-line px-4 sm:px-8 py-3 flex flex-wrap items-center gap-3 z-20">
-        <button type="button" onClick={save} disabled={saving} className="btn-primary">{saving ? "Salvando..." : "Salvar produto"}</button>
-        {product && <button type="button" onClick={remove} disabled={saving} className="btn h-12 text-red-700 hover:bg-red-50">Excluir</button>}
-        {msg && <p role="status" className={`text-sm ${msg.type === "ok" ? "text-[#1d5b22]" : "text-red-700"}`}>{msg.text}</p>}
+        {step > 1
+          ? <button type="button" onClick={() => go(step - 1)} className="btn h-12 px-4 text-wine hover:bg-blush">← Voltar</button>
+          : <Link href="/admin/produtos" className="btn h-12 px-4 text-wine hover:bg-blush">Cancelar</Link>}
+        {msg && <p role="status" className={`text-sm flex-1 min-w-40 ${msg.type === "ok" ? "text-[#1d5b22]" : "text-red-700"}`}>{msg.text}</p>}
+        <div className="ml-auto flex flex-wrap gap-2">
+          {editing && step < 5 && <button type="button" onClick={() => save()} disabled={saving} className="btn-outline">{saving ? "Salvando..." : "Salvar alterações"}</button>}
+          {step < 5 ? (
+            <button type="button" onClick={next} className="btn-primary">Continuar →</button>
+          ) : editing ? (
+            <button type="button" onClick={() => save()} disabled={saving} className="btn-primary">{saving ? "Salvando..." : "Salvar alterações"}</button>
+          ) : (
+            <>
+              <button type="button" onClick={() => save(false)} disabled={saving} className="btn-outline">Salvar rascunho</button>
+              <button type="button" onClick={() => save(true)} disabled={saving} className="btn-primary">{saving ? "Salvando..." : "Publicar produto"}</button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
-/** Sugestões de cor achadas nas fotos. Nada é cadastrado sem a pessoa tocar em uma delas. */
-function DetectedPanel({ suggestions, others, part, detecting, onAdd, hasColors, compact }: {
-  suggestions: ColorSuggestion[]; others: ColorSuggestion[]; part: GarmentPart; detecting: boolean;
-  onAdd: (c: ColorSuggestion) => void; hasColors: boolean; compact?: boolean;
-}) {
-  if (!detecting && suggestions.length === 0 && compact) return null;
+function Panel({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
-    <div className={`rounded-xl bg-blush/60 ${compact ? "p-3 mb-3" : "p-4"} flex flex-col gap-2`} aria-live="polite">
-      <div className="flex flex-wrap items-baseline gap-x-2">
-        <strong className="text-sm text-wine">Cor da peça nas fotos{part !== "full" ? ` (${PART_SHORT[part]})` : ""}</strong>
-        <span className="text-xs text-muted">
-          {detecting ? "Analisando as fotos…" : suggestions.length ? "Toque para adicionar. Confira o nome e o tom antes de salvar." : hasColors ? "As cores das fotos já estão na lista." : "Não encontramos uma cor clara. Use o botão Tom e toque na peça."}
-        </span>
-      </div>
-      {suggestions.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {suggestions.map((c) => (
-            <button key={c.name} type="button" onClick={() => onAdd(c)} aria-label={`Adicionar a cor ${c.name}`}
-              title={`${c.hex.toUpperCase()} · em ${c.photos} foto(s)`}
-              className="h-10 pl-1.5 pr-3 rounded-full bg-white border border-[#ebc9d2] hover:border-wine flex items-center gap-2 text-sm text-ink">
-              <span className="w-7 h-7 rounded-full border border-black/10" style={{ background: c.hex }} aria-hidden />
-              {c.name}
-              <span className="text-xs text-muted">{c.photos} foto{c.photos > 1 ? "s" : ""}</span>
-              <span className="text-wine font-semibold" aria-hidden>+</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {!detecting && others.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-          <span>Também nas fotos (outra peça do look):</span>
-          {others.map((c) => (
-            <button key={c.name} type="button" onClick={() => onAdd(c)} aria-label={`Adicionar a cor ${c.name}, de outra peça`} className="inline-flex items-center gap-1 underline hover:text-wine">
-              <span className="w-3 h-3 rounded-full border border-black/15" style={{ background: c.hex }} aria-hidden />{c.name}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Section({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
-  return (
-    <section className="card p-5 sm:p-6 flex flex-col gap-4">
+    <section className="card p-5 sm:p-7 flex flex-col gap-5">
       <div>
-        <h2 className="text-lg font-semibold text-wine">{title}</h2>
-        {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
+        <h2 className="h-serif text-3xl text-wine">{title}</h2>
+        {subtitle && <p className="text-sm text-muted mt-1">{subtitle}</p>}
       </div>
       {children}
     </section>
+  );
+}
+
+function Fold({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <details className="group rounded-xl border border-line bg-white">
+      <summary className="cursor-pointer list-none px-4 py-3 flex items-center justify-between gap-3">
+        <strong className="text-wine">{title}</strong>
+        <span className="text-sm text-muted truncate">{hint} <span className="inline-block transition-transform group-open:rotate-90" aria-hidden>›</span></span>
+      </summary>
+      <div className="px-4 pb-4 flex flex-col gap-3">{children}</div>
+    </details>
   );
 }
 
@@ -571,5 +802,26 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
       {children}
       {hint && <span className="block text-xs text-muted mt-1">{hint}</span>}
     </label>
+  );
+}
+
+/** Desenho simples da peça, pelo nome da categoria. */
+function CategoryIcon({ name }: { name: string }) {
+  const t = plain(name).toLowerCase();
+  const d =
+    /regata/.test(t) ? "M17 8v6q7 6 14 0V8M17 14q-4 4-4 10v16h22V24q0-6-4-10" :
+    /\btop/.test(t) ? "M15 14q9-5 18 0l2 12q-11 4-22 0z" :
+    /body|bodies/.test(t) ? "M17 8v6q7 6 14 0V8M17 14q-4 4-4 10v10l8 6h6l8-6V24q0-6-4-10" :
+    /manga longa|casaco|jaqueta|blazer|cardigan/.test(t) ? "M18 8l-9 6-3 22h5l3-16v20h20V20l3 16h5l-3-22-9-6q-6 5-12 0z" :
+    /tee|camiseta/.test(t) ? "M18 10l-8 5 3 5 4-2v14h14V18l4 2 3-5-8-5q-6 4-12 0z" :
+    /short|bermuda/.test(t) ? "M12 12h24l3 20h-12l-3-10-3 10H9z" :
+    /saia/.test(t) ? "M16 10h16l6 28H10z" :
+    /calca|legging|pantalona|jeans/.test(t) ? "M14 8h20l2 32h-8l-4-22-4 22h-8z" :
+    /vestido|macac/.test(t) ? "M18 6v6q6 5 12 0V6M18 12l-4 8 4 2-8 18h28l-8-18 4-2-4-8" :
+    "M18 8l-8 6 4 6 3-2v22h14V18l3 2 4-6-8-6q-6 5-12 0z";
+  return (
+    <svg viewBox="0 0 48 48" className="w-11 h-11" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" aria-hidden>
+      <path d={d} />
+    </svg>
   );
 }

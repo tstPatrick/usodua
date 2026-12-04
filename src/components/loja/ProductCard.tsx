@@ -12,7 +12,7 @@ export default function ProductCard({ p, pixDiscount, installments }: { p: Produ
     <article className="group card overflow-hidden flex flex-col">
       <Link href={`/produto/${p.slug}`} className="flex flex-col flex-1">
         <div className="relative aspect-[4/5] bg-blush overflow-hidden">
-          {img && <Image src={img.url} alt={p.name} fill sizes="(max-width: 640px) 50vw, 25vw" className="object-cover transition-transform duration-500 group-hover:scale-[1.03]" />}
+          {img && <Image src={img.url} alt={p.name} fill quality={90} sizes="(max-width: 640px) 50vw, 25vw" className="object-cover transition-transform duration-500 group-hover:scale-[1.03]" />}
           {!available ? (
             <span className="absolute top-3 left-3 bg-white text-wine text-[11px] font-semibold tracking-wider px-3 py-1 rounded-full">ESGOTADO</span>
           ) : p.badge ? (
