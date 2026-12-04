@@ -1,7 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
-import { coverImage, getCategories, getProducts, getSettings } from "@/lib/catalog";
+import { getCategories, getProducts, getSettings } from "@/lib/catalog";
 import ProductCard from "@/components/loja/ProductCard";
+import CategoryIcon from "@/components/CategoryIcon";
 import { Benefits } from "@/components/loja/Footer";
 import { ArrowIcon } from "@/components/loja/Icons";
 
@@ -10,9 +11,6 @@ export default async function Home() {
     getSettings(), getCategories(), getProducts({ featured: true, limit: 8 }), getProducts({ limit: 8 }),
   ]);
   const highlights = featured.length ? featured : latest;
-  // imagem de cada categoria: a foto cadastrada ou a capa de um produto dela
-  const all = latest;
-  const catImg = (id: string, url: string | null) => url ?? (() => { const p = all.find((x) => x.category_id === id); return p ? coverImage(p)?.url : undefined; })();
 
   return (
     <>
@@ -38,13 +36,12 @@ export default async function Home() {
             <h2 id="cats" className="h-serif text-3xl sm:text-4xl">Compre por categoria</h2>
             <Link href="/categoria/todos" className="text-sm font-medium text-rose-dark hover:underline">Ver tudo →</Link>
           </div>
-          <div className="flex gap-4 sm:gap-6 relative overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-[repeat(auto-fit,minmax(120px,1fr))]">
+          <div className="flex gap-4 sm:gap-6 relative overflow-x-auto pt-2 pb-3 -mx-4 px-4 sm:mx-0 sm:px-0 sm:overflow-visible sm:grid sm:grid-cols-[repeat(auto-fit,minmax(120px,1fr))]">
             {categories.map((c) => {
-              const img = catImg(c.id, c.image_url);
               return (
                 <Link key={c.id} href={`/categoria/${c.slug}`} className="flex flex-col items-center gap-2 shrink-0 w-24 sm:w-auto group">
-                  <span className="relative w-24 h-24 sm:w-full sm:h-auto sm:aspect-square rounded-full overflow-hidden bg-blush ring-2 ring-offset-4 ring-offset-bg ring-line group-hover:ring-rose-light">
-                    {img ? <Image src={img} alt="" fill sizes="160px" className="object-cover object-[center_35%]" /> : <span className="absolute inset-0 grid place-items-center h-serif text-3xl">{c.name[0]}</span>}
+                  <span className="relative w-24 h-24 sm:w-full sm:h-auto sm:max-w-40 sm:aspect-square rounded-full bg-blush text-wine grid place-items-center ring-2 ring-offset-4 ring-offset-bg ring-line transition-colors group-hover:ring-rose-light group-hover:bg-blush-2">
+                    <CategoryIcon name={c.name} className="w-[46%] h-[46%]" strokeWidth={1.6} />
                   </span>
                   <span className="text-sm sm:text-base font-medium text-wine">{c.name}</span>
                 </Link>
