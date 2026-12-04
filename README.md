@@ -13,6 +13,7 @@ Tudo roda nos planos gratuitos. O único custo fixo é o domínio `.com.br`; o M
    2. **Preço:** preço normal, preço promocional e selo ("Novo", "Mais vendido"…). A tela mostra como o preço aparece na loja (Pix e parcelado).
    3. **Cores, tamanhos e estoque:** escolha os tamanhos, adicione as cores e digite a quantidade de cada combinação. O SKU é criado sozinho.
    4. **Fotos:** envie as fotos de cada cor direto do celular. Elas são reduzidas automaticamente, e a primeira foto de cada cor é a capa.
+      Ao escolher as fotos, o site **descobre as cores da peça** e mostra sugestões em *Cores encontradas nas fotos*. A análise ignora o fundo e a pele, e a sugestão traz nome e tom. Toque numa sugestão para adicionar a cor; nada é cadastrado sozinho. Para acertar o tom exato, use o botão **Tom**: ele abre o conta-gotas, que também mostra as cores detectadas na foto escolhida.
    5. **Tabela de medidas** e informação da modelo.
    6. **Envio:** peso e medidas da embalagem, usados no frete.
    7. **Visibilidade:** mostrar no site e mostrar em destaque na página inicial.

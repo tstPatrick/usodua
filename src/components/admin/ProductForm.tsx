@@ -1,5 +1,6 @@
 "use client";
 import ColorPicker from "./ColorPicker";
+import { mergeSuggestions, useDetectedColors, type ColorSuggestion } from "./useDetectedColors";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -71,6 +72,17 @@ export default function ProductForm({
   const [customSize, setCustomSize] = useState("");
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // ---------- cores detectadas nas fotos ----------
+  const { found: detected, pending: detecting } = useDetectedColors(images.map((i) => i.url));
+  const colorSuggestions = mergeSuggestions(images.map((i) => detected[i.url] ?? []))
+    .filter((c) => !colors.some((x) => x.name.trim().toLowerCase() === c.name.toLowerCase()))
+    .slice(0, 5);
+  function addSuggested(c: ColorSuggestion) {
+    if (colors.some((x) => x.name.trim().toLowerCase() === c.name.toLowerCase())) return;
+    setColors((cs) => [...cs, { key: uid(), name: c.name, hex: c.hex }]);
+    setMsg(null);
+  }
 
   const price = num(info.price) ?? 0;
   const promo = num(info.promo_price);
@@ -325,6 +337,10 @@ export default function ProductForm({
           </div>
         </div>
 
+        {images.length > 0 && (
+          <DetectedPanel suggestions={colorSuggestions} detecting={detecting} onAdd={addSuggested} hasColors={colors.length > 0} />
+        )}
+
         {colors.length > 0 && sizes.length > 0 ? (
           <div className="relative overflow-x-auto rounded-xl border border-line">
             <table className="w-full text-sm">
@@ -380,6 +396,9 @@ export default function ProductForm({
                 <strong className="text-wine">{g.label}</strong>
                 <span className="text-xs text-muted">{list.length} foto(s)</span>
               </div>
+              {g.key === null && list.length > 0 && colorSuggestions.length > 0 && (
+                <DetectedPanel suggestions={colorSuggestions} detecting={detecting} onAdd={addSuggested} hasColors={colors.length > 0} compact />
+              )}
               <div className="flex flex-wrap gap-3">
                 {list.map((img, idx) => (
                   <figure key={img.key} className="w-28">
@@ -388,6 +407,11 @@ export default function ProductForm({
                       <img src={img.url} alt="" className="w-full h-full object-cover" />
                       {idx === 0 && <span className="absolute top-1 left-1 bg-white/95 text-[10px] font-semibold text-rose-dark rounded-full px-2 py-0.5">CAPA</span>}
                       {img.file && <span className="absolute bottom-1 left-1 bg-wine text-white text-[10px] rounded-full px-2 py-0.5">nova</span>}
+                      {!!detected[img.url]?.length && (
+                        <span className="absolute bottom-1 right-1 flex gap-0.5 rounded-full bg-white/90 p-0.5" title={"Cores detectadas: " + detected[img.url].map((c) => c.name).join(", ")}>
+                          {detected[img.url].map((c) => <span key={c.name} className="w-3 h-3 rounded-full border border-black/15" style={{ background: c.hex }} />)}
+                        </span>
+                      )}
                     </div>
                     <figcaption className="flex justify-between mt-1">
                       <button type="button" aria-label="Mover para a esquerda" onClick={() => moveImage(img.key, -1)} disabled={idx === 0} className="w-8 h-8 rounded-lg hover:bg-blush disabled:opacity-30">←</button>
@@ -461,6 +485,36 @@ export default function ProductForm({
         {product && <button type="button" onClick={remove} disabled={saving} className="btn h-12 text-red-700 hover:bg-red-50">Excluir</button>}
         {msg && <p role="status" className={`text-sm ${msg.type === "ok" ? "text-[#1d5b22]" : "text-red-700"}`}>{msg.text}</p>}
       </div>
+    </div>
+  );
+}
+
+/** Sugestões de cor achadas nas fotos. Nada é cadastrado sem a pessoa tocar em "Adicionar". */
+function DetectedPanel({ suggestions, detecting, onAdd, hasColors, compact }: {
+  suggestions: ColorSuggestion[]; detecting: boolean; onAdd: (c: ColorSuggestion) => void; hasColors: boolean; compact?: boolean;
+}) {
+  if (!detecting && suggestions.length === 0 && compact) return null;
+  return (
+    <div className={`rounded-xl bg-blush/60 ${compact ? "p-3 mb-3" : "p-4"} flex flex-col gap-2`} aria-live="polite">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <strong className="text-sm text-wine">Cores encontradas nas fotos</strong>
+        <span className="text-xs text-muted">
+          {detecting ? "Analisando as fotos…" : suggestions.length ? "Toque para adicionar. Confira o nome e o tom antes de salvar." : hasColors ? "As cores das fotos já estão na lista." : "Não encontramos uma cor clara. Use o conta-gotas no botão Tom."}
+        </span>
+      </div>
+      {suggestions.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {suggestions.map((c) => (
+            <button key={c.name} type="button" onClick={() => onAdd(c)} aria-label={`Adicionar a cor ${c.name}`}
+              title={`${c.hex.toUpperCase()} · em ${c.photos} foto(s)`}
+              className="h-10 pl-1.5 pr-3 rounded-full bg-white border border-[#ebc9d2] hover:border-wine flex items-center gap-2 text-sm text-ink">
+              <span className="w-7 h-7 rounded-full border border-black/10" style={{ background: c.hex }} aria-hidden />
+              {c.name}
+              <span className="text-wine font-semibold" aria-hidden>+</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

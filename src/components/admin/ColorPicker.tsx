@@ -1,40 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 
-/** Paleta de cores comuns em moda, com nome. */
-export const FASHION_COLORS: { name: string; hex: string }[] = [
-  { name: "Branco", hex: "#ffffff" }, { name: "Off White", hex: "#f5f0e6" }, { name: "Bege", hex: "#d9c3a5" },
-  { name: "Nude", hex: "#e3bc9a" }, { name: "Caramelo", hex: "#b5733a" }, { name: "Marrom", hex: "#6b4226" },
-  { name: "Café", hex: "#4b3226" }, { name: "Preto", hex: "#111111" }, { name: "Cinza", hex: "#9e9e9e" },
-  { name: "Chumbo", hex: "#4a4a4f" }, { name: "Rosa bebê", hex: "#f6c9d4" }, { name: "Rosa", hex: "#e88aa6" },
-  { name: "Pink", hex: "#e0457b" }, { name: "Rosê", hex: "#c98b8b" }, { name: "Vermelho", hex: "#c62828" },
-  { name: "Vinho", hex: "#6d1a36" }, { name: "Terracota", hex: "#b5523b" }, { name: "Laranja", hex: "#f08a24" },
-  { name: "Amarelo", hex: "#f2c94c" }, { name: "Verde militar", hex: "#5b6b3a" }, { name: "Verde água", hex: "#8fd3c1" },
-  { name: "Verde", hex: "#2e7d32" }, { name: "Azul bebê", hex: "#a9cceb" }, { name: "Azul", hex: "#1e5aa8" },
-  { name: "Azul marinho", hex: "#1b2a4a" }, { name: "Jeans", hex: "#4f6d8f" }, { name: "Lilás", hex: "#c3a6d8" },
-  { name: "Roxo", hex: "#6a3d9a" },
-];
+import { FASHION_COLORS, HEX_RE, suggestColorName, toHex } from "@/lib/colors";
+import { detectGarmentColors, type DetectedColor } from "@/lib/colorDetect";
 
-const HEX_RE = /^#?([0-9a-f]{6})$/i;
-const toRgb = (hex: string) => {
-  const n = parseInt(hex.replace("#", ""), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-};
-const toHex = (r: number, g: number, b: number) => "#" + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
-
-/** Nome da cor mais próxima da paleta (distância "redmean", próxima da percepção humana). */
-export function suggestColorName(hex: string) {
-  if (!HEX_RE.test(hex)) return "";
-  const [r1, g1, b1] = toRgb(hex);
-  let best = FASHION_COLORS[0], bestD = Infinity;
-  for (const c of FASHION_COLORS) {
-    const [r2, g2, b2] = toRgb(c.hex);
-    const rm = (r1 + r2) / 2;
-    const d = (2 + rm / 256) * (r1 - r2) ** 2 + 4 * (g1 - g2) ** 2 + (2 + (255 - rm) / 256) * (b1 - b2) ** 2;
-    if (d < bestD) { bestD = d; best = c; }
-  }
-  return best.name;
-}
+export { FASHION_COLORS, suggestColorName };
 
 type EyeDropperCtor = new () => { open: () => Promise<{ sRGBHex: string }> };
 
@@ -117,6 +87,16 @@ function PickerDialog({ initialHex, initialName, photos, onClose, onConfirm }: {
 
   const allPhotos = [...(localUrl ? [localUrl] : []), ...photos];
 
+  // cores da peça achadas automaticamente na foto escolhida
+  const [auto, setAuto] = useState<{ src: string; list: DetectedColor[] } | null>(null);
+  useEffect(() => {
+    if (!photo) return;
+    let alive = true;
+    detectGarmentColors(photo).then((list) => { if (alive) setAuto({ src: photo, list }); }).catch(() => { if (alive) setAuto({ src: photo, list: [] }); });
+    return () => { alive = false; };
+  }, [photo]);
+  const autoList = auto?.src === photo ? auto.list : null;
+
   return (
     <div className="fixed inset-0 z-50 bg-black/40 grid grid-cols-[minmax(0,1fr)] place-items-end sm:place-items-center p-0 sm:p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="cp-title"
@@ -178,6 +158,20 @@ function PickerDialog({ initialHex, initialName, photos, onClose, onConfirm }: {
                     <img src={u} alt="" className="w-full h-full object-cover" />
                   </button>
                 ))}
+              </div>
+            )}
+            {photo && (
+              <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+                <span className="text-sm text-muted">Detectadas nesta foto:</span>
+                {autoList === null ? <span className="text-sm text-muted">analisando…</span>
+                  : autoList.length === 0 ? <span className="text-sm text-muted">nenhuma cor clara, use o conta-gotas.</span>
+                  : autoList.map((c) => (
+                    <button key={c.name} type="button" onClick={() => choose(c.hex, c.name)} aria-pressed={hex === c.hex}
+                      className={`h-9 pl-1 pr-3 rounded-full border flex items-center gap-2 text-sm ${hex === c.hex ? "border-wine ring-1 ring-wine" : "border-[#ebc9d2] hover:border-wine"}`}>
+                      <span className="w-7 h-7 rounded-full border border-black/10" style={{ background: c.hex }} aria-hidden />
+                      {c.name}
+                    </button>
+                  ))}
               </div>
             )}
             {photo ? (
