@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { FASHION_COLORS, HEX_RE, suggestColorName, toHex } from "@/lib/colors";
-import { detectGarmentColors, type DetectedColor } from "@/lib/colorDetect";
+import { detectGarmentColors, pickGarmentAt, PART_LABEL, PART_SHORT, type Detection, type GarmentPart } from "@/lib/colorDetect";
 
 export { FASHION_COLORS, suggestColorName };
 
@@ -17,9 +17,11 @@ type Props = {
   label: string;
   onPick: (v: { hex: string; name: string }) => void;
   size?: "sm" | "md";
+  /** Parte do corpo da peça à venda, para a detecção automática ignorar o resto do look. */
+  part?: GarmentPart;
 };
 
-export default function ColorPicker({ hex, name, photos, label, onPick, size = "md" }: Props) {
+export default function ColorPicker({ hex, name, photos, label, onPick, size = "md", part = "full" }: Props) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const box = size === "sm" ? "h-9 w-10" : "h-11 w-14";
@@ -33,7 +35,7 @@ export default function ColorPicker({ hex, name, photos, label, onPick, size = "
         </span>
       </button>
       {open && (
-        <PickerDialog initialHex={hex} initialName={name} photos={photos}
+        <PickerDialog initialHex={hex} initialName={name} photos={photos} part={part}
           onClose={() => { setOpen(false); triggerRef.current?.focus(); }}
           onConfirm={(v) => { onPick(v); setOpen(false); triggerRef.current?.focus(); }} />
       )}
@@ -41,8 +43,8 @@ export default function ColorPicker({ hex, name, photos, label, onPick, size = "
   );
 }
 
-function PickerDialog({ initialHex, initialName, photos, onClose, onConfirm }: {
-  initialHex: string; initialName: string; photos: string[];
+function PickerDialog({ initialHex, initialName, photos, part, onClose, onConfirm }: {
+  initialHex: string; initialName: string; photos: string[]; part: GarmentPart;
   onClose: () => void; onConfirm: (v: { hex: string; name: string }) => void;
 }) {
   const [hex, setHex] = useState(HEX_RE.test(initialHex) ? initialHex.toLowerCase() : "#f2a7be");
@@ -87,15 +89,26 @@ function PickerDialog({ initialHex, initialName, photos, onClose, onConfirm }: {
 
   const allPhotos = [...(localUrl ? [localUrl] : []), ...photos];
 
-  // cores da peça achadas automaticamente na foto escolhida
-  const [auto, setAuto] = useState<{ src: string; list: DetectedColor[] } | null>(null);
+  // cor da peça achada automaticamente na foto escolhida (só a parte do corpo da peça à venda)
+  const [auto, setAuto] = useState<{ src: string; det: Detection | null } | null>(null);
+  // peça tocada pela pessoa, quando a automática errou
+  const [tapped, setTapped] = useState<{ src: string; hex: string; name: string; mask: Uint8Array; W: number; H: number } | null>(null);
   useEffect(() => {
     if (!photo) return;
     let alive = true;
-    detectGarmentColors(photo).then((list) => { if (alive) setAuto({ src: photo, list }); }).catch(() => { if (alive) setAuto({ src: photo, list: [] }); });
+    detectGarmentColors(photo, part).then((det) => { if (alive) setAuto({ src: photo, det }); }).catch(() => { if (alive) setAuto({ src: photo, det: null }); });
     return () => { alive = false; };
-  }, [photo]);
-  const autoList = auto?.src === photo ? auto.list : null;
+  }, [photo, part]);
+  const det = auto?.src === photo ? auto.det : undefined; // undefined = analisando
+  const tap = tapped?.src === photo ? tapped : null;
+  const overlay = tap ?? (det && det.main.length ? det : null);
+
+  function sampleTap(quickHex: string, fx: number, fy: number) {
+    choose(quickHex);
+    if (!photo) return;
+    const src = photo;
+    pickGarmentAt(src, fx, fy).then((t) => { setTapped({ src, ...t }); choose(t.hex, t.name); }).catch(() => {});
+  }
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 grid grid-cols-[minmax(0,1fr)] place-items-end sm:place-items-center p-0 sm:p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -161,21 +174,51 @@ function PickerDialog({ initialHex, initialName, photos, onClose, onConfirm }: {
               </div>
             )}
             {photo && (
-              <div className="flex flex-wrap items-center gap-2" aria-live="polite">
-                <span className="text-sm text-muted">Detectadas nesta foto:</span>
-                {autoList === null ? <span className="text-sm text-muted">analisando…</span>
-                  : autoList.length === 0 ? <span className="text-sm text-muted">nenhuma cor clara, use o conta-gotas.</span>
-                  : autoList.map((c) => (
-                    <button key={c.name} type="button" onClick={() => choose(c.hex, c.name)} aria-pressed={hex === c.hex}
-                      className={`h-9 pl-1 pr-3 rounded-full border flex items-center gap-2 text-sm ${hex === c.hex ? "border-wine ring-1 ring-wine" : "border-[#ebc9d2] hover:border-wine"}`}>
+              <div className="rounded-xl bg-blush/70 p-3 flex flex-col gap-2" aria-live="polite">
+                {tap ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong className="text-sm text-wine">Peça tocada:</strong>
+                    {[{ hex: tap.hex, name: tap.name }].map((c) => (<button key={c.name} type="button" onClick={() => choose(c.hex, c.name)} aria-pressed={hex === c.hex}
+                      className={`h-9 pl-1 pr-3 rounded-full border bg-white flex items-center gap-2 text-sm ${hex === c.hex ? "border-wine ring-1 ring-wine" : "border-[#ebc9d2] hover:border-wine"}`}>
                       <span className="w-7 h-7 rounded-full border border-black/10" style={{ background: c.hex }} aria-hidden />
                       {c.name}
-                    </button>
-                  ))}
+                    </button>))}
+                    <button type="button" className="text-sm text-rose-dark underline" onClick={() => setTapped(null)}>Desfazer</button>
+                  </div>
+                ) : det === undefined ? (
+                  <span className="text-sm text-muted">Analisando a foto…</span>
+                ) : !det || det.main.length === 0 ? (
+                  <span className="text-sm text-muted">Não encontramos uma cor clara. Toque na peça, na foto.</span>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="text-sm text-wine">{part === "full" ? "Peça" : PART_LABEL[part]}:</strong>
+                      {det.main.map((c) => (<button key={c.name} type="button" onClick={() => choose(c.hex, c.name)} aria-pressed={hex === c.hex}
+                      className={`h-9 pl-1 pr-3 rounded-full border bg-white flex items-center gap-2 text-sm ${hex === c.hex ? "border-wine ring-1 ring-wine" : "border-[#ebc9d2] hover:border-wine"}`}>
+                      <span className="w-7 h-7 rounded-full border border-black/10" style={{ background: c.hex }} aria-hidden />
+                      {c.name}
+                    </button>))}
+                    </div>
+                    {det.others.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                        Também na foto (outra peça do look):
+                        {det.others.map((c) => (
+                          <button key={c.name} type="button" onClick={() => choose(c.hex, c.name)} className="inline-flex items-center gap-1 underline">
+                            <span className="w-3 h-3 rounded-full border border-black/15" style={{ background: c.hex }} aria-hidden />{c.name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {!det.anchored && part !== "full" && (
+                      <p className="text-xs text-muted">Não achamos a {PART_SHORT[part]} do corpo nesta foto, então analisamos a foto toda.</p>
+                    )}
+                  </>
+                )}
+                {!tap && det !== undefined && <p className="text-xs text-muted">Não é essa peça? Toque na peça certa, na foto.</p>}
               </div>
             )}
             {photo ? (
-              <PhotoSampler key={photo} src={photo} onSample={(h) => choose(h)} onError={setErr} />
+              <PhotoSampler key={photo} src={photo} overlay={overlay} onSample={sampleTap} onError={setErr} />
             ) : (
               <p className="text-sm text-muted rounded-xl bg-blush p-4">
                 Ainda não há fotos neste produto. Toque em <strong>Abrir outra foto</strong> para escolher uma foto da peça no celular ou computador. A foto serve só para pegar a cor, não é enviada para a loja.
@@ -208,8 +251,47 @@ function PickerDialog({ initialHex, initialName, photos, onClose, onConfirm }: {
   );
 }
 
-/** Foto com conta-gotas e lupa: passe o dedo/mouse e solte para escolher a cor. */
-function PhotoSampler({ src, onSample, onError }: { src: string; onSample: (hex: string) => void; onError: (m: string) => void }) {
+type Overlay = { mask: Uint8Array; W: number; H: number };
+
+/** Foto com conta-gotas e lupa: toque na peça (ou passe o dedo e solte no ponto). A peça analisada fica contornada. */
+function PhotoSampler({ src, overlay, onSample, onError }: {
+  src: string; overlay: Overlay | null; onSample: (hex: string, fx: number, fy: number) => void; onError: (m: string) => void;
+}) {
+  const maskRef = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = maskRef.current;
+    if (!c) return;
+    const ctx = c.getContext("2d")!;
+    if (!overlay) { ctx.clearRect(0, 0, c.width, c.height); return; }
+    const { mask, W, H } = overlay;
+    // a máscara vem pequena (140 px): amplia com suavização e corta no meio, para o contorno ficar liso
+    const small = document.createElement("canvas");
+    small.width = W; small.height = H;
+    const sm = small.getContext("2d")!;
+    const a = sm.createImageData(W, H);
+    for (let i = 0; i < W * H; i++) a.data[i * 4 + 3] = mask[i] ? 255 : 0;
+    sm.putImageData(a, 0, 0);
+    const k = 4, BW = W * k, BH = H * k;
+    c.width = BW; c.height = BH;
+    ctx.imageSmoothingEnabled = true;
+    ctx.clearRect(0, 0, BW, BH);
+    ctx.drawImage(small, 0, 0, BW, BH);
+    const big = ctx.getImageData(0, 0, BW, BH);
+    const inside = new Uint8Array(BW * BH);
+    for (let i = 0; i < BW * BH; i++) inside[i] = big.data[i * 4 + 3] > 127 ? 1 : 0;
+    const out = ctx.createImageData(BW, BH);
+    for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
+      const i = y * BW + x, o = i * 4;
+      if (!inside[i]) { out.data[o] = 255; out.data[o + 1] = 255; out.data[o + 2] = 255; out.data[o + 3] = 150; continue; }
+      let edge = false;
+      for (let dy = -2; dy <= 2 && !edge; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= BW || yy >= BH || !inside[yy * BW + xx]) { edge = true; break; }
+      }
+      if (edge) { out.data[o] = 94; out.data[o + 1] = 26; out.data[o + 2] = 51; out.data[o + 3] = 255; }
+    }
+    ctx.putImageData(out, 0, 0);
+  }, [overlay]);
   const imgRef = useRef<HTMLImageElement>(null);
   const dataRef = useRef<HTMLCanvasElement | null>(null);
   const loupeRef = useRef<HTMLCanvasElement>(null);
@@ -254,24 +336,27 @@ function PhotoSampler({ src, onSample, onError }: { src: string; onSample: (hex:
       loupe.strokeStyle = "#fff"; loupe.lineWidth = 2; loupe.strokeRect(52, 52, 16, 16);
       loupe.strokeStyle = "#000"; loupe.lineWidth = 1; loupe.strokeRect(51, 51, 18, 18);
     }
-    return { x: rx, y: ry, hex: toHex(rs / n, gs / n, bs / n) };
+    return { x: rx, y: ry, fx: rx / r.width, fy: ry / r.height, hex: toHex(rs / n, gs / n, bs / n) };
   }
 
   return (
     <div className="relative self-center select-none max-w-full">
+      <div className="relative w-fit max-w-full mx-auto">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img ref={imgRef} src={src} crossOrigin="anonymous" alt="Foto do produto: toque no ponto da cor" onLoad={onLoad} draggable={false}
-        className={`max-h-[50vh] max-w-full rounded-xl ${ready ? "cursor-crosshair" : "opacity-60"}`} style={{ touchAction: "none" }}
+      <img ref={imgRef} src={src} crossOrigin="anonymous" alt="Foto do produto: toque na peça para pegar a cor" onLoad={onLoad} draggable={false}
+        className={`block max-h-[50vh] max-w-full rounded-xl ${ready ? "cursor-crosshair" : "opacity-60"}`} style={{ touchAction: "none" }}
         onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); setHover(sampleAt(e.clientX, e.clientY)); }}
         onPointerMove={(e) => { if (e.pointerType === "mouse" || e.buttons) setHover(sampleAt(e.clientX, e.clientY)); }}
-        onPointerUp={(e) => { const s = sampleAt(e.clientX, e.clientY); if (s) onSample(s.hex); if (e.pointerType !== "mouse") setHover(null); }}
+        onPointerUp={(e) => { const s = sampleAt(e.clientX, e.clientY); if (s) onSample(s.hex, s.fx, s.fy); if (e.pointerType !== "mouse") setHover(null); }}
         onPointerLeave={(e) => { if (e.pointerType === "mouse") setHover(null); }} />
+      <canvas ref={maskRef} aria-hidden className={`pointer-events-none absolute inset-0 w-full h-full rounded-xl transition-opacity ${overlay ? "opacity-100" : "opacity-0"}`} />
+      </div>
       <div aria-hidden className="pointer-events-none absolute flex flex-col items-center gap-1 transition-opacity"
         style={{ left: (hover?.x ?? 0) - 60, top: (hover?.y ?? 0) - 160, opacity: hover ? 1 : 0 }}>
         <canvas ref={loupeRef} width={120} height={120} className="w-[120px] h-[120px] rounded-full border-4 shadow-lg bg-white" style={{ borderColor: hover?.hex ?? "#fff" }} />
         <span className="rounded-full bg-wine text-white text-xs font-mono px-2 py-0.5 uppercase">{hover?.hex}</span>
       </div>
-      <p className="text-xs text-muted mt-2 text-center">Passe o dedo (ou o mouse) na peça e solte no ponto da cor. A lupa mostra o ponto exato.</p>
+      <p className="text-xs text-muted mt-2 text-center">Toque na peça para pegar a cor dela inteira. Para um ponto exato, passe o dedo e solte: a lupa mostra o ponto.</p>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 import ColorPicker from "./ColorPicker";
 import { mergeSuggestions, useDetectedColors, type ColorSuggestion } from "./useDetectedColors";
+import { PART_LABEL, PART_SHORT, partFromCategory, type GarmentPart } from "@/lib/colorDetect";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -74,10 +75,16 @@ export default function ProductForm({
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   // ---------- cores detectadas nas fotos ----------
-  const { found: detected, pending: detecting } = useDetectedColors(images.map((i) => i.url));
-  const colorSuggestions = mergeSuggestions(images.map((i) => detected[i.url] ?? []))
-    .filter((c) => !colors.some((x) => x.name.trim().toLowerCase() === c.name.toLowerCase()))
-    .slice(0, 5);
+  // parte do corpo da peça à venda: vem da categoria (ou do nome); a pessoa pode trocar
+  const categoryName = categories.find((c) => c.id === info.category_id)?.name ?? "";
+  const autoPart = partFromCategory(categoryName, info.name);
+  const [partChoice, setPartChoice] = useState<GarmentPart | null>(null);
+  const part = partChoice ?? autoPart;
+  const { found: detected, pending: detecting } = useDetectedColors(images.map((i) => i.url), part);
+  const notAdded = (c: { name: string }) => !colors.some((x) => x.name.trim().toLowerCase() === c.name.toLowerCase());
+  const colorSuggestions = mergeSuggestions(images.map((i) => detected[i.url]?.main ?? [])).filter(notAdded).slice(0, 4);
+  const otherSuggestions = mergeSuggestions(images.map((i) => detected[i.url]?.others ?? []))
+    .filter((c) => notAdded(c) && !colorSuggestions.some((m) => m.name === c.name)).slice(0, 3);
   function addSuggested(c: ColorSuggestion) {
     if (colors.some((x) => x.name.trim().toLowerCase() === c.name.toLowerCase())) return;
     setColors((cs) => [...cs, { key: uid(), name: c.name, hex: c.hex }]);
@@ -270,6 +277,20 @@ export default function ProductForm({
               {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </Field>
+          <div role="group" aria-labelledby="part-label">
+            <span id="part-label" className="label">Qual peça está à venda nas fotos?</span>
+            <div className="flex flex-wrap gap-2">
+              {(["top", "bottom", "full"] as GarmentPart[]).map((pt) => (
+                <button key={pt} type="button" aria-pressed={part === pt} onClick={() => setPartChoice(pt === autoPart ? null : pt)}
+                  className={`h-11 px-4 rounded-full border text-[15px] ${part === pt ? "bg-wine text-white border-wine" : "bg-white text-wine border-[#ebc9d2]"}`}>
+                  {PART_LABEL[pt]}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-muted mt-1">
+              {partChoice ? "Escolhido por você." : categoryName ? `Marcado pela categoria “${categoryName}”.` : "Marcado pelo nome do produto."} Serve só para achar a cor da peça nas fotos, sem pegar o resto do look.
+            </p>
+          </div>
           <Field label="Coleção (opcional)">
             <input className="input" value={info.collection} onChange={(e) => set("collection", e.target.value)} placeholder="Verão 2027" />
           </Field>
@@ -330,7 +351,7 @@ export default function ProductForm({
             </div>
             <div>
               <span className="block text-xs text-muted">Tom</span>
-              <ColorPicker hex={newColor.hex} name={newColor.name} photos={images.map((i) => i.url)} label="Escolher o tom da nova cor (conta-gotas e paleta)"
+              <ColorPicker part={part} hex={newColor.hex} name={newColor.name} photos={images.map((i) => i.url)} label="Escolher o tom da nova cor (conta-gotas e paleta)"
                 onPick={(v) => setNewColor({ hex: v.hex, name: v.name })} />
             </div>
             <button type="button" className="btn-dark h-11" onClick={addColor}>Adicionar cor</button>
@@ -338,7 +359,7 @@ export default function ProductForm({
         </div>
 
         {images.length > 0 && (
-          <DetectedPanel suggestions={colorSuggestions} detecting={detecting} onAdd={addSuggested} hasColors={colors.length > 0} />
+          <DetectedPanel suggestions={colorSuggestions} others={otherSuggestions} part={part} detecting={detecting} onAdd={addSuggested} hasColors={colors.length > 0} />
         )}
 
         {colors.length > 0 && sizes.length > 0 ? (
@@ -356,7 +377,7 @@ export default function ProductForm({
                   <tr key={c.key} className="border-t border-line">
                     <td className="p-2">
                       <div className="flex items-center gap-2 min-w-48">
-                        <ColorPicker size="sm" hex={c.hex} name={c.name} label={`Escolher o tom da cor ${c.name}`}
+                        <ColorPicker part={part} size="sm" hex={c.hex} name={c.name} label={`Escolher o tom da cor ${c.name}`}
                           photos={[...images.filter((i) => i.colorKey === c.key), ...images.filter((i) => i.colorKey !== c.key)].map((i) => i.url)}
                           onPick={(v) => setColors((cs) => cs.map((x) => x.key === c.key ? { ...x, hex: v.hex, name: v.name || x.name } : x))} />
                         <input aria-label="Nome da cor" className="input h-9" value={c.name}
@@ -397,7 +418,7 @@ export default function ProductForm({
                 <span className="text-xs text-muted">{list.length} foto(s)</span>
               </div>
               {g.key === null && list.length > 0 && colorSuggestions.length > 0 && (
-                <DetectedPanel suggestions={colorSuggestions} detecting={detecting} onAdd={addSuggested} hasColors={colors.length > 0} compact />
+                <DetectedPanel suggestions={colorSuggestions} others={otherSuggestions} part={part} detecting={detecting} onAdd={addSuggested} hasColors={colors.length > 0} compact />
               )}
               <div className="flex flex-wrap gap-3">
                 {list.map((img, idx) => (
@@ -407,9 +428,9 @@ export default function ProductForm({
                       <img src={img.url} alt="" className="w-full h-full object-cover" />
                       {idx === 0 && <span className="absolute top-1 left-1 bg-white/95 text-[10px] font-semibold text-rose-dark rounded-full px-2 py-0.5">CAPA</span>}
                       {img.file && <span className="absolute bottom-1 left-1 bg-wine text-white text-[10px] rounded-full px-2 py-0.5">nova</span>}
-                      {!!detected[img.url]?.length && (
-                        <span className="absolute bottom-1 right-1 flex gap-0.5 rounded-full bg-white/90 p-0.5" title={"Cores detectadas: " + detected[img.url].map((c) => c.name).join(", ")}>
-                          {detected[img.url].map((c) => <span key={c.name} className="w-3 h-3 rounded-full border border-black/15" style={{ background: c.hex }} />)}
+                      {!!detected[img.url]?.main.length && (
+                        <span className="absolute bottom-1 right-1 flex gap-0.5 rounded-full bg-white/90 p-0.5" title={"Cor da peça: " + detected[img.url].main.map((c) => c.name).join(", ")}>
+                          {detected[img.url].main.map((c) => <span key={c.name} className="w-3 h-3 rounded-full border border-black/15" style={{ background: c.hex }} />)}
                         </span>
                       )}
                     </div>
@@ -489,17 +510,18 @@ export default function ProductForm({
   );
 }
 
-/** Sugestões de cor achadas nas fotos. Nada é cadastrado sem a pessoa tocar em "Adicionar". */
-function DetectedPanel({ suggestions, detecting, onAdd, hasColors, compact }: {
-  suggestions: ColorSuggestion[]; detecting: boolean; onAdd: (c: ColorSuggestion) => void; hasColors: boolean; compact?: boolean;
+/** Sugestões de cor achadas nas fotos. Nada é cadastrado sem a pessoa tocar em uma delas. */
+function DetectedPanel({ suggestions, others, part, detecting, onAdd, hasColors, compact }: {
+  suggestions: ColorSuggestion[]; others: ColorSuggestion[]; part: GarmentPart; detecting: boolean;
+  onAdd: (c: ColorSuggestion) => void; hasColors: boolean; compact?: boolean;
 }) {
   if (!detecting && suggestions.length === 0 && compact) return null;
   return (
     <div className={`rounded-xl bg-blush/60 ${compact ? "p-3 mb-3" : "p-4"} flex flex-col gap-2`} aria-live="polite">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <strong className="text-sm text-wine">Cores encontradas nas fotos</strong>
+        <strong className="text-sm text-wine">Cor da peça nas fotos{part !== "full" ? ` (${PART_SHORT[part]})` : ""}</strong>
         <span className="text-xs text-muted">
-          {detecting ? "Analisando as fotos…" : suggestions.length ? "Toque para adicionar. Confira o nome e o tom antes de salvar." : hasColors ? "As cores das fotos já estão na lista." : "Não encontramos uma cor clara. Use o conta-gotas no botão Tom."}
+          {detecting ? "Analisando as fotos…" : suggestions.length ? "Toque para adicionar. Confira o nome e o tom antes de salvar." : hasColors ? "As cores das fotos já estão na lista." : "Não encontramos uma cor clara. Use o botão Tom e toque na peça."}
         </span>
       </div>
       {suggestions.length > 0 && (
@@ -510,7 +532,18 @@ function DetectedPanel({ suggestions, detecting, onAdd, hasColors, compact }: {
               className="h-10 pl-1.5 pr-3 rounded-full bg-white border border-[#ebc9d2] hover:border-wine flex items-center gap-2 text-sm text-ink">
               <span className="w-7 h-7 rounded-full border border-black/10" style={{ background: c.hex }} aria-hidden />
               {c.name}
+              <span className="text-xs text-muted">{c.photos} foto{c.photos > 1 ? "s" : ""}</span>
               <span className="text-wine font-semibold" aria-hidden>+</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {!detecting && others.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+          <span>Também nas fotos (outra peça do look):</span>
+          {others.map((c) => (
+            <button key={c.name} type="button" onClick={() => onAdd(c)} aria-label={`Adicionar a cor ${c.name}, de outra peça`} className="inline-flex items-center gap-1 underline hover:text-wine">
+              <span className="w-3 h-3 rounded-full border border-black/15" style={{ background: c.hex }} aria-hidden />{c.name}
             </button>
           ))}
         </div>
