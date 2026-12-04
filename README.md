@@ -8,19 +8,18 @@ Tudo roda nos planos gratuitos. O único custo fixo é o domínio `.com.br`; o M
 ## Como a cliente cadastra os produtos
 
 1. Acesse `https://SEU-DOMINIO/admin` e entre com o e-mail e a senha dela.
-2. Vá em **Produtos → + Novo produto** e preencha as 7 partes:
-   1. **Informações:** código, nome, categoria, coleção, descrição, tecido e cuidados.
-   2. **Preço:** preço normal, preço promocional e selo ("Novo", "Mais vendido"…). A tela mostra como o preço aparece na loja (Pix e parcelado).
-   3. **Cores, tamanhos e estoque:** escolha os tamanhos, adicione as cores e digite a quantidade de cada combinação. O SKU é criado sozinho.
-   4. **Fotos:** envie as fotos de cada cor direto do celular. Elas são reduzidas automaticamente, e a primeira foto de cada cor é a capa.
-      Ao escolher as fotos, o site **descobre a cor da peça à venda** e mostra a sugestão em *Cor da peça nas fotos*. Toque nela para adicionar a cor; nada é cadastrado sozinho.
-      - **Qual peça está à venda nas fotos?** (parte 1): *Parte de cima*, *Parte de baixo* ou *Peça inteira*. Vem marcado pela categoria; troque se precisar. Assim, numa foto de blusa com short, só a blusa é analisada, e a cor do short aparece à parte como "outra peça do look".
-      - **Botão Tom:** mostra na foto, contornada, a peça analisada. Se errou, toque na peça certa: o site contorna a área daquela cor e tira a média, sem pegar a sombra.
-      - Quando não acha a pessoa na foto (close, foto só da peça), o site analisa a foto toda.
-   5. **Tabela de medidas** e informação da modelo.
-   6. **Envio:** peso e medidas da embalagem, usados no frete.
-   7. **Visibilidade:** mostrar no site e mostrar em destaque na página inicial.
-3. Clique em **Salvar produto**. Ele aparece na loja em até 30 segundos.
+2. Vá em **Produtos → + Novo produto**. O cadastro tem 5 etapas, e dá para voltar a qualquer uma tocando no nome dela no topo:
+   1. **Peça:** toque na categoria (ou em *+ Nova categoria*). Logo abaixo, *Qual peça está à venda nas fotos?* (*Parte de cima*, *Parte de baixo* ou *Peça inteira*) vem marcado pela categoria. Assim, numa foto de blusa com short, só a blusa é analisada.
+   2. **Fotos e cores:** envie **todas as fotos de uma vez**, de todas as cores (ou arraste para a caixa no computador). Cada foto é enviada na hora, em alta qualidade (até 2400 px; JPG e WebP que já estão nesse tamanho vão sem recompressão).
+      O site **lê a cor da peça em cada foto e separa as fotos por cor sozinho**, criando um bloco para cada cor (ex.: *Branco*, *Rosa Bebê*). Confira o nome; para acertar o tom, toque em **Ajustar tom**: a peça analisada aparece contornada e, se errou, toque na peça certa da foto.
+      - Se uma foto parece de outra cor, aparece *Parece X. Mover?*. A cor de cada foto também pode ser trocada no seletor embaixo dela.
+      - A primeira foto de cada cor é a capa (use ← → para mudar a ordem). Fotos com menos de 1000 px ganham o aviso *Foto pequena*.
+      - Faltou uma cor sem foto? Use *+ Adicionar cor* no fim da etapa.
+   3. **Estoque:** toque nos tamanhos e digite a quantidade de cada cor. O SKU é criado sozinho.
+   4. **Nome e preço:** nome, código (sugerido pelo nome), preço, preço promocional e selo. Ao lado aparece o cartão do produto como vai ficar na loja.
+   5. **Detalhes (opcional):** descrição, tecido e cuidados, tabela de medidas e informação da modelo, peso e embalagem (usados no frete), coleção e destaque na página inicial.
+   No fim, toque em **Publicar produto** ou **Salvar rascunho** (fica escondido da loja até publicar).
+3. Depois de publicado, ele aparece na loja em até 30 segundos. Para editar, toque no produto na lista: as mesmas etapas abrem, com *Salvar alterações* sempre à mão.
 
 Outras telas do painel:
 

@@ -19,14 +19,22 @@ type Props = {
   size?: "sm" | "md";
   /** Parte do corpo da peça à venda, para a detecção automática ignorar o resto do look. */
   part?: GarmentPart;
+  /** "button": amostra + texto "Ajustar tom" (usado nos blocos de cor). */
+  variant?: "swatch" | "button";
 };
 
-export default function ColorPicker({ hex, name, photos, label, onPick, size = "md", part = "full" }: Props) {
+export default function ColorPicker({ hex, name, photos, label, onPick, size = "md", part = "full", variant = "swatch" }: Props) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const box = size === "sm" ? "h-9 w-10" : "h-11 w-14";
   return (
     <>
+      {variant === "button" ? (
+        <button ref={triggerRef} type="button" onClick={() => setOpen(true)} aria-label={label}
+          className="h-10 pl-1.5 pr-4 rounded-full border border-[#b04f6b] bg-white text-wine text-sm font-medium flex items-center gap-2 shrink-0 hover:bg-blush">
+          <DropperIcon className="w-4 h-4 ml-2" /> Ajustar tom
+        </button>
+      ) : (
       <button ref={triggerRef} type="button" onClick={() => setOpen(true)} aria-label={label} title="Escolher a cor"
         className={`${box} rounded-xl border border-[#ebc9d2] bg-white p-1 shrink-0 relative group`}>
         <span className="block w-full h-full rounded-lg border border-black/10" style={{ background: hex }} />
@@ -34,6 +42,7 @@ export default function ColorPicker({ hex, name, photos, label, onPick, size = "
           <DropperIcon className="w-3 h-3" />
         </span>
       </button>
+      )}
       {open && (
         <PickerDialog initialHex={hex} initialName={name} photos={photos} part={part}
           onClose={() => { setOpen(false); triggerRef.current?.focus(); }}

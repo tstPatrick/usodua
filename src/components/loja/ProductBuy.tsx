@@ -50,7 +50,7 @@ export default function ProductBuy({ p, pixDiscount, installments }: { p: Produc
     <div className="grid md:grid-cols-2 gap-6 lg:gap-12">
       <div className="flex flex-col gap-3">
         <div className="relative aspect-[4/5] rounded-[24px] overflow-hidden bg-blush">
-          {img && <Image src={img.url} alt={`${p.name} — ${color}`} fill priority sizes="(max-width: 768px) 100vw, 50vw" className="object-cover" />}
+          {img && <Image src={img.url} alt={`${p.name} — ${color}`} fill priority quality={90} sizes="(max-width: 768px) 100vw, 50vw" className="object-cover" />}
           {p.badge && <span className="absolute top-4 left-4 bg-white text-rose-dark text-xs font-semibold tracking-wider px-3 py-1.5 rounded-full uppercase">{BADGES[p.badge]}</span>}
         </div>
         {imgs.length > 1 && (
