@@ -5,10 +5,12 @@ import { useMemo, useState } from "react";
 import { useCart } from "./CartProvider";
 import ShippingCalc from "./ShippingCalc";
 import { BagIcon, SwapIcon } from "./Icons";
+import { Stars } from "./Stars";
+import { avgLabel } from "@/lib/reviews";
 import { brl, finalPrice, pixPrice } from "@/lib/format";
 import { BADGES, type ProductFull } from "@/lib/types";
 
-export default function ProductBuy({ p, pixDiscount, installments, exchangeDeadline }: { p: ProductFull; pixDiscount: number; installments: number; exchangeDeadline?: string }) {
+export default function ProductBuy({ p, pixDiscount, installments, exchangeDeadline, rating }: { p: ProductFull; pixDiscount: number; installments: number; exchangeDeadline?: string; rating?: { avg: number; count: number } | null }) {
   const cart = useCart();
   const variants = useMemo(() => [...p.product_variants].sort((a, b) => a.position - b.position), [p]);
   const colors = useMemo(() => {
@@ -71,6 +73,11 @@ export default function ProductBuy({ p, pixDiscount, installments, exchangeDeadl
         <div>
           {p.categories && <Link href={`/categoria/${p.categories.slug}`} className="text-xs font-semibold tracking-[0.18em] text-rose-dark uppercase">{p.categories.name}</Link>}
           <h1 className="h-serif text-4xl sm:text-5xl leading-tight mt-1">{p.name}</h1>
+          {rating && (
+            <a href="#avaliacoes" className="inline-flex items-center gap-2 mt-2 text-sm text-muted hover:text-rose">
+              <Stars value={rating.avg} /> <b className="font-semibold text-wine">{avgLabel(rating.avg)}</b> · {rating.count} {rating.count === 1 ? "avaliação" : "avaliações"}
+            </a>
+          )}
         </div>
         <div>
           <div className="flex items-baseline gap-3 flex-wrap">

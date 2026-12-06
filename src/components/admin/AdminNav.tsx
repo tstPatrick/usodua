@@ -10,6 +10,7 @@ const items = [
   { href: "/admin/pedidos", label: "Pedidos" },
   { href: "/admin/categorias", label: "Categorias" },
   { href: "/admin/cupons", label: "Cupons" },
+  { href: "/admin/avaliacoes", label: "Avaliações" },
   { href: "/admin/configuracoes", label: "Configurações" },
 ];
 

@@ -9,6 +9,8 @@ import { CopyPix, OrderLive } from "@/components/loja/OrderLive";
 import { SwapIcon } from "@/components/loja/Icons";
 import { getSettings } from "@/lib/catalog";
 import { DEFAULT_EXCHANGE_DEADLINE } from "@/lib/exchange";
+import ReviewForm from "@/components/loja/ReviewForm";
+import type { OrderReview } from "@/lib/reviews";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Meu pedido", robots: { index: false } };
@@ -24,7 +26,11 @@ export default async function PedidoPage({ params, searchParams }: { params: Pro
   const { t, novo } = await searchParams;
   const uuid = /^[0-9a-f-]{36}$/i;
   if (!uuid.test(id) || !t || !uuid.test(t)) notFound();
-  const [{ data }, st] = await Promise.all([createPublicClient().rpc("get_order", { p_id: id, p_token: t }), getSettings()]);
+  const db = createPublicClient();
+  const [{ data }, st, { data: rv }] = await Promise.all([
+    db.rpc("get_order", { p_id: id, p_token: t }), getSettings(), db.rpc("get_order_review", { p_id: id, p_token: t }),
+  ]);
+  const review = rv as OrderReview | null;
   if (!data) notFound();
   const o = data as Order;
   const waiting = o.status === "aguardando_pagamento";
@@ -70,6 +76,10 @@ export default async function PedidoPage({ params, searchParams }: { params: Pro
           </div>
           {waLink && <p className="text-xs text-muted">O WhatsApp abre com a mensagem “Quero trocar o pedido #{o.number}”.</p>}
         </section>
+      )}
+
+      {delivered && review?.eligible && !review.done && review.items.length > 0 && (
+        <ReviewForm orderId={o.id} token={t} items={review.items} firstName={first} />
       )}
 
       {waiting && o.pix_qr && (

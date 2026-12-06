@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { coverImage, getProduct, getProducts, getSettings } from "@/lib/catalog";
+import { coverImage, getProduct, getProductReviews, getProducts, getSettings } from "@/lib/catalog";
+import ProductReviews from "@/components/loja/ProductReviews";
+import { summarize } from "@/lib/reviews";
 import ProductBuy from "@/components/loja/ProductBuy";
 import ProductCard from "@/components/loja/ProductCard";
 
@@ -17,11 +19,14 @@ export default async function ProdutoPage({ params }: Props) {
   const { slug } = await params;
   const [p, s] = await Promise.all([getProduct(slug), getSettings()]);
   if (!p) notFound();
+  const reviews = await getProductReviews(p.id);
+  const sum = summarize(reviews);
   const related = p.category_id ? (await getProducts({ categoryId: p.category_id, limit: 5 })).filter((x) => x.id !== p.id).slice(0, 4) : [];
 
   return (
     <div className="container-dua py-6 sm:py-10">
-      <ProductBuy p={p} pixDiscount={Number(s.pix_discount)} installments={s.max_installments} exchangeDeadline={s.exchange_deadline} />
+      <ProductBuy p={p} pixDiscount={Number(s.pix_discount)} installments={s.max_installments} exchangeDeadline={s.exchange_deadline} rating={sum.count ? { avg: sum.avg, count: sum.count } : null} />
+      <ProductReviews reviews={reviews} />
       {related.length > 0 && (
         <section className="mt-16">
           <h2 className="h-serif text-3xl mb-6">Você também vai amar</h2>
