@@ -7,7 +7,7 @@ import { ArrowIcon, LockIcon } from "./Icons";
 import { brl } from "@/lib/format";
 
 export default function CartView({ pixDiscount, freeMin, installments }: { pixDiscount: number; freeMin: number; installments: number }) {
-  const { items, subtotal, setQty, remove, ready } = useCart();
+  const { items, subtotal, pixSubtotal, setQty, remove, ready } = useCart();
   if (!ready) return <div className="min-h-[40vh]" />;
   if (!items.length) {
     return (
@@ -61,7 +61,7 @@ export default function CartView({ pixDiscount, freeMin, installments }: { pixDi
         <dl className="flex flex-col gap-2 text-[15px]">
           <div className="flex justify-between"><dt>Subtotal</dt><dd>{brl(subtotal)}</dd></div>
           <div className="flex justify-between items-baseline border-t border-line pt-3"><dt className="font-semibold text-wine text-lg">Total</dt><dd className="font-semibold text-wine text-2xl">{brl(subtotal)}</dd></div>
-          <dd className="text-sm text-muted text-right -mt-1">ou {brl(subtotal * (1 - pixDiscount))} no Pix · {installments}x de {brl(subtotal / installments)}</dd>
+          <dd className="text-sm text-muted text-right -mt-1">ou {brl(pixSubtotal(pixDiscount))} no Pix · {installments}x de {brl(subtotal / installments)}</dd>
         </dl>
         <p className="text-xs text-muted -mt-2">Frete e cupom são aplicados no próximo passo.</p>
         <Link href="/checkout" className="btn-primary h-14 text-lg">Finalizar compra <ArrowIcon /></Link>

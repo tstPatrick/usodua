@@ -53,7 +53,9 @@ export default function CheckoutForm({ pixDiscount, installments }: { pixDiscoun
   const discount = couponApplied?.value ?? 0;
   const ship = quotes?.find((q) => q.id === shipId);
   const base = cart.subtotal - discount;
-  const pixOff = method === "pix" ? Math.round(base * pixDiscount * 100) / 100 : 0;
+  const pixDiff = cart.subtotal - cart.pixSubtotal(pixDiscount);
+  const pixAvail = cart.subtotal > 0 ? Math.round(pixDiff * (base / cart.subtotal) * 100) / 100 : 0;
+  const pixOff = method === "pix" ? pixAvail : 0;
   const total = base - pixOff + (ship?.price ?? 0);
 
   async function applyCoupon() {
@@ -87,7 +89,7 @@ export default function CheckoutForm({ pixDiscount, installments }: { pixDiscoun
   }
 
   const methods: { id: Method; title: string; sub: string }[] = [
-    { id: "pix", title: "Pix", sub: `${Math.round(pixDiscount * 100)}% de desconto · aprovação na hora` },
+    { id: "pix", title: "Pix", sub: pixAvail > 0 ? `Economize ${brl(pixAvail)} · aprovação na hora` : "Aprovação na hora" },
     { id: "cartao", title: "Cartão de crédito", sub: `Até ${installments}x de ${brl((base + (ship?.price ?? 0)) / installments)} sem juros` },
   ];
 

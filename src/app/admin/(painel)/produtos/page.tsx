@@ -8,7 +8,7 @@ export default async function ProdutosPage({ searchParams }: { searchParams: Pro
   const supabase = await createClient();
   let query = supabase
     .from("products")
-    .select("id, code, name, price, promo_price, active, categories(name), product_variants(stock), product_images(url, position)")
+    .select("id, code, name, price, promo_price, pix_price, active, categories(name), product_variants(stock), product_images(url, position)")
     .order("created_at", { ascending: false });
   if (q) query = query.or(`name.ilike.%${q.replace(/[%,()]/g, "")}%,code.ilike.%${q.replace(/[%,()]/g, "")}%`);
   const { data: products, error } = await query;
@@ -47,7 +47,10 @@ export default async function ProdutosPage({ searchParams }: { searchParams: Pro
                   </td>
                   <td className="p-3 text-sm">{p.code}</td>
                   <td className="p-3 text-sm">{cat?.name ?? "—"}</td>
-                  <td className="p-3 text-sm">{p.promo_price ? <><s className="text-muted">{brl(p.price)}</s> {brl(p.promo_price)}</> : brl(p.price)}</td>
+                  <td className="p-3 text-sm">
+                    <span className="block">{p.promo_price ? <><s className="text-muted">{brl(p.price)}</s> {brl(p.promo_price)}</> : brl(p.price)} <span className="text-muted text-xs">cartão</span></span>
+                    {p.pix_price != null && <span className="block text-rose-dark">{brl(Math.min(Number(p.pix_price), Number(p.promo_price ?? p.price)))} <span className="text-xs">Pix</span></span>}
+                  </td>
                   <td className={`p-3 text-sm ${stock === 0 ? "text-red-700 font-semibold" : ""}`}>{stock === 0 ? "Esgotado" : `${stock} un.`}</td>
                   <td className="p-3 text-sm">{p.active ? <span className="rounded-full bg-[#e5f4e4] text-[#1d5b22] px-3 py-1">No site</span> : <span className="rounded-full bg-[#f0efec] text-[#4a4a48] px-3 py-1">Oculto</span>}</td>
                 </tr>

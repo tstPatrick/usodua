@@ -3,11 +3,11 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 export type CartItem = {
   variant_id: string; product_id: string; slug: string; name: string; color: string; size: string;
-  price: number; image: string | null; quantity: number; max: number;
+  price: number; pix_price?: number; image: string | null; quantity: number; max: number;
 };
 
 type Ctx = {
-  items: CartItem[]; count: number; subtotal: number; ready: boolean;
+  items: CartItem[]; count: number; subtotal: number; pixSubtotal: (pixDiscount: number) => number; ready: boolean;
   add: (i: CartItem) => void; setQty: (variant_id: string, q: number) => void; remove: (variant_id: string) => void; clear: () => void;
 };
 
@@ -31,9 +31,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     items, ready,
     count: items.reduce((s, i) => s + i.quantity, 0),
     subtotal: items.reduce((s, i) => s + i.price * i.quantity, 0),
+    pixSubtotal: (d) => items.reduce((s, i) => s + (i.pix_price ?? Math.round(i.price * (1 - d) * 100) / 100) * i.quantity, 0),
     add: (n) => setItems((cur) => {
       const ex = cur.find((i) => i.variant_id === n.variant_id);
-      if (ex) return cur.map((i) => i.variant_id === n.variant_id ? { ...i, quantity: Math.min(i.quantity + n.quantity, n.max), max: n.max, price: n.price } : i);
+      if (ex) return cur.map((i) => i.variant_id === n.variant_id ? { ...i, quantity: Math.min(i.quantity + n.quantity, n.max), max: n.max, price: n.price, pix_price: n.pix_price } : i);
       return [...cur, { ...n, quantity: Math.min(n.quantity, n.max) }];
     }),
     setQty: (id, q) => setItems((cur) => cur.map((i) => i.variant_id === id ? { ...i, quantity: Math.max(1, Math.min(q, i.max)) } : i)),
