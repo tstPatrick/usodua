@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getSettings } from "@/lib/catalog";
-import { DEFAULT_EXCHANGE_DEADLINE, DEFAULT_EXCHANGE_POLICY, renderPolicy } from "@/lib/exchange";
+import { DEFAULT_EXCHANGE_POLICY, exchangeCards, renderPolicy } from "@/lib/exchange";
 
 export const metadata: Metadata = {
   title: "Trocas e devoluções",
@@ -10,13 +10,8 @@ export const metadata: Metadata = {
 
 export default async function TrocasPage() {
   const s = await getSettings();
-  const deadline = s.exchange_deadline?.trim() || DEFAULT_EXCHANGE_DEADLINE;
   const policy = s.exchange_policy?.trim() || DEFAULT_EXCHANGE_POLICY;
-  const quick = [
-    { b: deadline, t: "para pedir a troca, a partir do recebimento" },
-    { b: "7 dias", t: "para desistir da compra e receber o dinheiro de volta" },
-    { b: "90 dias", t: "para peças com defeito de fabricação" },
-  ];
+  const quick = exchangeCards(s.exchange_deadline, s.exchange_cards);
   const wa = s.whatsapp?.replace(/\D/g, "");
   const pill = "inline-flex items-center rounded-full border-[1.5px] border-rose text-rose-dark px-4 py-2 text-[15px] font-medium hover:bg-blush";
 
@@ -28,11 +23,11 @@ export default async function TrocasPage() {
         </nav>
         <h1 className="h-serif text-4xl sm:text-5xl mt-2 mb-5">Trocas e devoluções</h1>
 
-        <div className="grid sm:grid-cols-3 gap-2.5 mb-6">
-          {quick.map((q) => (
-            <div key={q.t} className="bg-blush rounded-2xl px-4 py-3.5">
-              <b className="block h-serif text-[26px] leading-tight font-semibold">{q.b}</b>
-              <span className="text-sm">{q.t}</span>
+        <div className={`grid gap-2.5 mb-6 ${quick.length >= 3 ? "sm:grid-cols-3" : quick.length === 2 ? "sm:grid-cols-2" : ""}`}>
+          {quick.map((q, i) => (
+            <div key={i} className="bg-blush rounded-2xl px-4 py-3.5">
+              <b className="block h-serif text-[26px] leading-tight font-semibold">{q.value}</b>
+              {q.text && <span className="text-sm">{q.text}</span>}
             </div>
           ))}
         </div>

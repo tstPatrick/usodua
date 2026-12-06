@@ -8,7 +8,7 @@ import type { LabelFormat } from "@/lib/types";
 
 type Props = {
   labels: LabelData[];
-  defaults: { title: string; message: string; format: LabelFormat; instagram: string | null };
+  defaults: { title: string; message: string; format: LabelFormat; instagram: string | null; exchange: string | null };
 };
 
 const FIELDS: { k: keyof LabelData; label: string; full?: boolean; mode?: "tel" }[] = [
@@ -26,6 +26,7 @@ export default function LabelEditor({ labels: initial, defaults }: Props) {
   const [title, setTitle] = useState(defaults.title);
   const [message, setMessage] = useState(defaults.message);
   const [showQr, setShowQr] = useState(!!defaults.instagram);
+  const [showSwap, setShowSwap] = useState(!!defaults.exchange);
   const [format, setFormat] = useState<LabelFormat>(defaults.format);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -41,7 +42,7 @@ export default function LabelEditor({ labels: initial, defaults }: Props) {
     setBusy(true); setMsg(null);
     try {
       const logo = await fetch("/img/logo-dua-preto.png").then((r) => r.arrayBuffer());
-      const bytes = await buildLabelPdf(labels, { title, message, instagram: defaults.instagram, showQr, site, format }, logo);
+      const bytes = await buildLabelPdf(labels, { title, message, instagram: defaults.instagram, showQr, site, format, exchange: showSwap ? defaults.exchange : null }, logo);
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
       const a = document.createElement("a");
       a.href = url;
@@ -105,6 +106,10 @@ export default function LabelEditor({ labels: initial, defaults }: Props) {
             <input type="checkbox" className="w-5 h-5 accent-[#b04f6b]" checked={showQr && !!handle} disabled={!handle} onChange={(e) => setShowQr(e.target.checked)} />
             Mostrar o QR code do Instagram {handle && <span className="text-muted">({handle})</span>}
           </label>
+          <label className="flex items-center gap-3 text-[15px]">
+            <input type="checkbox" className="w-5 h-5 accent-[#b04f6b]" checked={showSwap && !!defaults.exchange} disabled={!defaults.exchange} onChange={(e) => setShowSwap(e.target.checked)} />
+            Mostrar a faixa “Troca fácil” {defaults.exchange && <span className="text-muted">({defaults.exchange})</span>}
+          </label>
           <p className="text-xs text-muted -mt-2">A mensagem vale para todas as etiquetas deste PDF.</p>
         </section>
 
@@ -128,7 +133,7 @@ export default function LabelEditor({ labels: initial, defaults }: Props) {
 
       <div className="lg:sticky lg:top-6 order-first lg:order-none">
         <div className="rounded-2xl p-5 flex justify-center bg-[repeating-linear-gradient(45deg,#f3e6ea_0_10px,#f7ecef_10px_20px)]">
-          <LabelPreview d={cur} title={title} message={message} handle={handle} qr={showQr && !!handle} site={site} />
+          <LabelPreview d={cur} title={title} message={message} handle={handle} qr={showQr && !!handle} site={site} exchange={showSwap ? defaults.exchange : null} />
         </div>
         <p className="text-center text-xs text-muted mt-2">Prévia · 10 × 15 cm · preto e branco</p>
       </div>
@@ -136,7 +141,7 @@ export default function LabelEditor({ labels: initial, defaults }: Props) {
   );
 }
 
-function LabelPreview({ d, title, message, handle, qr, site }: { d: LabelData; title: string; message: string; handle: string; qr: boolean; site: string }) {
+function LabelPreview({ d, title, message, handle, qr, site, exchange }: { d: LabelData; title: string; message: string; handle: string; qr: boolean; site: string; exchange: string | null }) {
   const svg = useMemo(() => {
     if (!qr || !handle) return null;
     const m = QRCode.create(instagramUrl(handle), { errorCorrectionLevel: "M" }).modules;
@@ -173,6 +178,15 @@ function LabelPreview({ d, title, message, handle, qr, site }: { d: LabelData; t
           {handle && <p className="font-semibold text-[12px] mt-1.5">{handle}</p>}
         </div>
       </div>
+      {exchange && (
+        <div className="bg-[#111] text-white rounded-md px-2.5 py-1.5 flex items-center gap-2">
+          <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5" /></svg>
+          <div className="min-w-0">
+            <b className="block text-[11px] tracking-wide uppercase truncate">Troca fácil em {exchange}</b>
+            <span className="block text-[8.5px] truncate">Pedido #{d.number} · {site}/trocas</span>
+          </div>
+        </div>
+      )}
       <div className="flex justify-between border-t border-dashed border-[#999] pt-1.5 text-[9px]">
         <span><b>DE:</b> DUA · Salvador, BA</span><span>Obrigada pela compra!</span>
       </div>

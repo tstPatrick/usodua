@@ -3,6 +3,23 @@ import type { ReactNode } from "react";
 /** Prazo de troca padrão: aparece no rodapé, no produto e no topo da página de trocas. */
 export const DEFAULT_EXCHANGE_DEADLINE = "7 dias úteis";
 
+/** Quadro do topo da página de trocas (valor grande + texto curto). */
+export type ExchangeCard = { value: string; text: string };
+
+export const DEFAULT_EXCHANGE_CARDS: ExchangeCard[] = [
+  { value: DEFAULT_EXCHANGE_DEADLINE, text: "para pedir a troca, a partir do recebimento" },
+  { value: "7 dias", text: "para desistir da compra e receber o dinheiro de volta" },
+  { value: "90 dias", text: "para peças com defeito de fabricação" },
+];
+
+/** Quadros prontos para mostrar: o 1º usa sempre o prazo para troca; quadros sem valor somem. */
+export function exchangeCards(deadline: string | null | undefined, cards: ExchangeCard[] | null | undefined): ExchangeCard[] {
+  const list = Array.isArray(cards) && cards.length ? cards : DEFAULT_EXCHANGE_CARDS;
+  return list
+    .map((c, i) => ({ value: String((i === 0 ? deadline?.trim() || DEFAULT_EXCHANGE_DEADLINE : c?.value) ?? "").trim(), text: String(c?.text ?? "").trim() }))
+    .filter((c) => c.value);
+}
+
 /**
  * Texto padrão da página Trocas e devoluções. É editável em Configurações.
  * Formato simples: "## " título, "- " lista, "1. " passo, **negrito**, linha em branco separa parágrafos.

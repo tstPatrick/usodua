@@ -6,6 +6,9 @@ import { createPublicClient } from "@/lib/supabase/server";
 import { brl } from "@/lib/format";
 import { ORDER_STATUS, PAYMENT_LABEL, type OrderStatus } from "@/lib/types";
 import { CopyPix, OrderLive } from "@/components/loja/OrderLive";
+import { SwapIcon } from "@/components/loja/Icons";
+import { getSettings } from "@/lib/catalog";
+import { DEFAULT_EXCHANGE_DEADLINE } from "@/lib/exchange";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Meu pedido", robots: { index: false } };
@@ -21,11 +24,16 @@ export default async function PedidoPage({ params, searchParams }: { params: Pro
   const { t, novo } = await searchParams;
   const uuid = /^[0-9a-f-]{36}$/i;
   if (!uuid.test(id) || !t || !uuid.test(t)) notFound();
-  const { data } = await createPublicClient().rpc("get_order", { p_id: id, p_token: t });
+  const [{ data }, st] = await Promise.all([createPublicClient().rpc("get_order", { p_id: id, p_token: t }), getSettings()]);
   if (!data) notFound();
   const o = data as Order;
   const waiting = o.status === "aguardando_pagamento";
   const first = o.customer_name.split(" ")[0];
+  const deadline = st.exchange_deadline?.trim() || DEFAULT_EXCHANGE_DEADLINE;
+  const delivered = o.status === "entregue";
+  const showStrip = ["pago", "em_separacao", "enviado"].includes(o.status);
+  const wa = st.whatsapp?.replace(/\D/g, "");
+  const waLink = wa ? `https://wa.me/55${wa}?text=${encodeURIComponent(`Olá! Quero trocar o pedido #${o.number}.`)}` : null;
 
   return (
     <div className="container-dua py-10 max-w-3xl">
@@ -39,10 +47,30 @@ export default async function PedidoPage({ params, searchParams }: { params: Pro
         <p className="text-muted max-w-md">
           {waiting && o.payment_method === "pix" && o.pix_qr && "Pague com Pix para confirmar. Abra o app do banco e escaneie o código ou use o copia e cola."}
           {waiting && !o.pix_qr && "Seu pedido foi registrado e está aguardando a confirmação do pagamento."}
-          {!waiting && o.status !== "cancelado" && `Status: ${ORDER_STATUS[o.status]}. Você vai receber as atualizações pelo e-mail e WhatsApp.`}
+          {delivered && "Seu pedido foi entregue. Esperamos que você ame!"}
+          {!waiting && !delivered && o.status !== "cancelado" && `Status: ${ORDER_STATUS[o.status]}. Você vai receber as atualizações pelo e-mail e WhatsApp.`}
           {o.status === "cancelado" && "O pagamento não foi concluído. Se quiser, faça o pedido novamente."}
         </p>
       </div>
+
+      {showStrip && (
+        <p className="flex items-center gap-2.5 rounded-2xl bg-blush px-4 py-3 mb-6 text-sm">
+          <SwapIcon className="w-5 h-5 text-rose shrink-0" />
+          <span><b className="text-wine">Troca fácil</b> em até {deadline} após receber · <Link href="/trocas" className="text-rose-dark underline hover:text-rose">ver política</Link></span>
+        </p>
+      )}
+
+      {delivered && (
+        <section aria-labelledby="troca" className="card border-[1.5px] border-rose p-5 sm:p-6 mb-6 flex flex-col gap-3">
+          <h2 id="troca" className="flex items-center gap-2 font-semibold text-wine text-lg"><SwapIcon className="w-5 h-5 text-rose" /> Não serviu ou não amou?</h2>
+          <p>Você pode trocar em até <b className="text-wine">{deadline}</b> a partir do recebimento. A peça precisa estar com a etiqueta original e sem sinais de uso.</p>
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            {waLink && <a href={waLink} target="_blank" rel="noopener" className="btn-primary bg-[#1f8f4e]! hover:bg-[#187440]! flex-1 h-12">Pedir troca pelo WhatsApp</a>}
+            <Link href="/trocas" className="btn-outline flex-1 h-12">Ver a política completa</Link>
+          </div>
+          {waLink && <p className="text-xs text-muted">O WhatsApp abre com a mensagem “Quero trocar o pedido #{o.number}”.</p>}
+        </section>
+      )}
 
       {waiting && o.pix_qr && (
         <section className="card p-6 flex flex-col items-center gap-4 mb-8">

@@ -9,6 +9,8 @@ export type LabelData = {
 };
 export type LabelOptions = {
   title: string; message: string; instagram: string | null; showQr: boolean; site: string; format: LabelFormat;
+  /** Prazo de troca (ex.: "7 dias úteis"). Vazio = sem a faixa de trocas. */
+  exchange?: string | null;
 };
 
 const MM = 72 / 25.4;
@@ -104,9 +106,48 @@ function drawLabel(c: Ctx, d: LabelData, o: LabelOptions, logo: PDFImage, qr: bo
   const thanks = "Obrigada pela compra!";
   text(c, thanks, R - c.reg.widthOfTextAtSize(thanks, 8), footTop, 8, c.reg);
 
+  // faixa de trocas
+  let above = footTop - 12;
+  const ex = o.exchange?.trim() ? safe(c.bold, `TROCA FÁCIL EM ${o.exchange.trim().toUpperCase()}`) : "";
+  if (ex) {
+    const bandH = 32, bandTop = above - bandH;
+    if (bandTop >= y + 6) {
+      rect(c, M, bandTop, W, bandH, { fill: INK });
+      // ícone: duas setas em círculo
+      const ix = M + 13, iy = bandTop + bandH / 2, r = 7;
+      const P = (x: number, yy: number) => ({ x: c.ox + x * c.s, y: c.oy + (LABEL_H - yy) * c.s });
+      const arc = (a0: number, a1: number) => {
+        const n = 10;
+        for (let k = 0; k < n; k++) {
+          const t0 = a0 + ((a1 - a0) * k) / n, t1 = a0 + ((a1 - a0) * (k + 1)) / n;
+          c.page.drawLine({ start: P(ix + r * Math.cos(t0), iy - r * Math.sin(t0)), end: P(ix + r * Math.cos(t1), iy - r * Math.sin(t1)), thickness: 1.4 * c.s, color: WHITE });
+        }
+      };
+      arc(Math.PI * 0.15, Math.PI * 0.95); arc(Math.PI * 1.15, Math.PI * 1.95);
+      const head = (a: number, dir: number) => {
+        const hx = ix + r * Math.cos(a), hy = iy - r * Math.sin(a);
+        const tx = -Math.sin(a) * dir, ty = -Math.cos(a) * dir; // tangente (em coordenadas da etiqueta)
+        for (const rot of [0.6, -0.6]) {
+          const bx = -(tx * Math.cos(rot) - ty * Math.sin(rot)) * 3.2, by = -(tx * Math.sin(rot) + ty * Math.cos(rot)) * 3.2;
+          c.page.drawLine({ start: P(hx, hy), end: P(hx + bx, hy + by), thickness: 1.4 * c.s, color: WHITE });
+        }
+      };
+      head(Math.PI * 0.95, 1); head(Math.PI * 1.95, 1);
+      const tx0 = M + 27, tw = W - 33;
+      let es = 10.5;
+      while (es > 7 && c.bold.widthOfTextAtSize(ex, es) > tw) es -= 0.25;
+      text(c, ex, tx0, bandTop + 5, es, c.bold, WHITE);
+      const sub = safe(c.reg, `Pedido #${d.number} · ${o.site.replace(/\/$/, "")}/trocas`);
+      let ss2 = 8.5;
+      while (ss2 > 5.5 && c.reg.widthOfTextAtSize(sub, ss2) > tw) ss2 -= 0.25;
+      text(c, sub, tx0, bandTop + 19, ss2, c.reg, WHITE);
+      above = bandTop - 8;
+    }
+  }
+
   // caixa do Instagram
   const handle = o.instagram ? `@${o.instagram.replace(/^@/, "").trim()}` : "";
-  const boxH = 116, boxTop = footTop - 12 - boxH;
+  const boxH = 116, boxTop = above - boxH;
   if (boxTop < y + 6) return; // sem espaço: endereço muito longo
   rect(c, M, boxTop, W, boxH, { border: 1.6 });
   let tx = M + 10, tw = W - 20;
