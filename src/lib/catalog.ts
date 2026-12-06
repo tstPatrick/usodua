@@ -52,3 +52,11 @@ export function colorsOf(p: ProductFull) {
 }
 
 export const inStock = (p: ProductFull) => p.product_variants.some((v) => v.stock > 0);
+
+/** Avaliações aprovadas de uma peça, das mais novas para as mais antigas. */
+export async function getProductReviews(productId: string) {
+  const { data } = await createPublicClient().from("reviews")
+    .select("id, rating, fit, comment, author, created_at").eq("product_id", productId).eq("status", "publicada")
+    .order("created_at", { ascending: false }).limit(200);
+  return (data ?? []) as import("./reviews").PublicReview[];
+}

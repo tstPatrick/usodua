@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createPublicClient, serverSecret } from "@/lib/supabase/server";
 import { getPayment, mpEnabled, validWebhookSignature } from "@/lib/mercadopago";
+import { notifySale } from "@/lib/notify";
 
 export async function POST(req: Request) {
   if (!mpEnabled()) return NextResponse.json({ ok: false }, { status: 503 });
@@ -20,5 +21,7 @@ export async function POST(req: Request) {
   // Pedido excluído no painel: confirma o recebimento para o Mercado Pago parar de reenviar
   if (error?.message.includes("pedido nao encontrado")) return NextResponse.json({ ignored: true });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  // Pagamento aprovado: avisa a loja (no celular e por e-mail), uma vez por pedido
+  if (payment.status === "approved") await notifySale(payment.external_reference);
   return NextResponse.json({ ok: true });
 }

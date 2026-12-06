@@ -1,16 +1,18 @@
-import Image from "next/image";
 import Link from "next/link";
 import { getCategories, getProducts, getSettings } from "@/lib/catalog";
 import ProductCard from "@/components/loja/ProductCard";
 import CategoryIcon from "@/components/CategoryIcon";
 import { Benefits } from "@/components/loja/Footer";
 import { ArrowIcon } from "@/components/loja/Icons";
+import HeroCarousel from "@/components/loja/HeroCarousel";
 
 export default async function Home() {
   const [s, categories, featured, latest] = await Promise.all([
     getSettings(), getCategories(), getProducts({ featured: true, limit: 8 }), getProducts({ limit: 8 }),
   ]);
   const highlights = featured.length ? featured : latest;
+  const saved = (Array.isArray(s.hero_images) ? s.hero_images : []).map((h) => h?.url).filter((u): u is string => !!u);
+  const heroImages = saved.length ? saved : [s.hero_image_url || "/img/hero.jpg"];
 
   return (
     <>
@@ -25,7 +27,7 @@ export default async function Home() {
             </div>
           </div>
           <div className="relative min-h-[320px] sm:min-h-[460px] order-1 md:order-2">
-            <Image src={s.hero_image_url || "/img/hero.jpg"} alt="" fill priority sizes="(max-width: 768px) 100vw, 50vw" className="object-cover object-top" />
+            <HeroCarousel images={heroImages} />
           </div>
         </div>
       </section>

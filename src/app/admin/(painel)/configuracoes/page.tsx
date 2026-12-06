@@ -1,10 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { resizeImage } from "@/lib/image";
 import type { Settings } from "@/lib/types";
 import DistanceShipping from "@/components/admin/DistanceShipping";
 import ExchangePolicyEditor from "@/components/admin/ExchangePolicyEditor";
+import HeroImagesEditor from "@/components/admin/HeroImagesEditor";
+import SaleNotifications from "@/components/admin/SaleNotifications";
 
 export default function ConfigPage() {
   const supabase = createClient();
@@ -12,20 +13,16 @@ export default function ConfigPage() {
   const [msg, setMsg] = useState("");
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { createClient().from("store_settings").select("*").single().then(({ data }) => setS(data)); }, []);
+  // fotos do banner salvas: as removidas só são apagadas do armazenamento depois de salvar
+  const savedHero = useRef<string[]>([]);
+  useEffect(() => {
+    createClient().from("store_settings").select("*").single().then(({ data }) => {
+      setS(data);
+      savedHero.current = ((data?.hero_images ?? []) as { path: string | null }[]).map((h) => h.path).filter((p): p is string => !!p);
+    });
+  }, []);
   if (!s) return <p className="text-muted">Carregando…</p>;
   const set = (k: keyof Settings, v: Settings[keyof Settings]) => setS((prev) => (prev ? { ...prev, [k]: v } : prev));
-
-  async function uploadHero(file?: File) {
-    if (!file) return;
-    setMsg("Enviando imagem…");
-    const blob = await resizeImage(file, 2000);
-    const path = `banner/${Date.now()}.webp`;
-    const { error } = await supabase.storage.from("produtos").upload(path, blob, { contentType: "image/webp" });
-    if (error) return setMsg(`Erro: ${error.message}`);
-    set("hero_image_url", supabase.storage.from("produtos").getPublicUrl(path).data.publicUrl);
-    setMsg("Imagem enviada. Clique em Salvar.");
-  }
 
   async function save() {
     setSaving(true);
@@ -41,7 +38,14 @@ export default function ConfigPage() {
       ...s, pix_discount: Number(s!.pix_discount), free_shipping_min: Number(s!.free_shipping_min),
       flat_shipping: Number(s!.flat_shipping), max_installments: Number(s!.max_installments),
       ship_base: dec(s!.ship_base), ship_per_km: dec(s!.ship_per_km), ship_min: dec(s!.ship_min), ship_max: shipMax,
+      hero_images: s!.hero_images ?? [], hero_image_url: s!.hero_images?.[0]?.url ?? null,
     }).eq("id", 1);
+    if (!error) {
+      const now = (s!.hero_images ?? []).map((h) => h.path).filter((p): p is string => !!p);
+      const gone = savedHero.current.filter((p) => !now.includes(p) && p.startsWith("banner/"));
+      if (gone.length) await supabase.storage.from("produtos").remove(gone);
+      savedHero.current = now;
+    }
     setSaving(false);
     setMsg(error ? `Erro: ${error.message}` : "Configurações salvas.");
   }
@@ -68,11 +72,7 @@ export default function ConfigPage() {
           <label><span className="label">Título do banner</span><input className="input" value={s.hero_title} onChange={(e) => set("hero_title", e.target.value)} /></label>
         </div>
         <label><span className="label">Texto do banner</span><textarea className="input h-20 py-2" value={s.hero_text} onChange={(e) => set("hero_text", e.target.value)} /></label>
-        <div className="flex items-center gap-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={s.hero_image_url || "/img/hero.jpg"} alt="Imagem atual do banner" className="w-40 h-24 object-cover rounded-xl" />
-          <label className="btn-outline cursor-pointer">Trocar imagem do banner<input type="file" accept="image/*" className="sr-only" onChange={(e) => uploadHero(e.target.files?.[0])} /></label>
-        </div>
+        <HeroImagesEditor images={s.hero_images ?? []} onChange={(next) => set("hero_images", next)} />
       </section>
       <section className="card p-5 grid sm:grid-cols-3 gap-4">
         <h2 className="sm:col-span-3 font-semibold text-wine">Contato</h2>
@@ -80,6 +80,7 @@ export default function ConfigPage() {
         <label><span className="label">Instagram</span><input className="input" value={s.instagram ?? ""} onChange={(e) => set("instagram", e.target.value || null)} placeholder="@dua" /></label>
         <label><span className="label">E-mail</span><input className="input" value={s.contact_email ?? ""} onChange={(e) => set("contact_email", e.target.value || null)} /></label>
       </section>
+      <SaleNotifications />
       <ExchangePolicyEditor s={s} set={set} />
       <section className="card p-5 flex flex-col gap-4">
         <div>
