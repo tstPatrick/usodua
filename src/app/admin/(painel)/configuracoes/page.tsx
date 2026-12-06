@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/client";
 import { resizeImage } from "@/lib/image";
 import type { Settings } from "@/lib/types";
 import DistanceShipping from "@/components/admin/DistanceShipping";
+import ExchangePolicyEditor from "@/components/admin/ExchangePolicyEditor";
 
 export default function ConfigPage() {
   const supabase = createClient();
@@ -13,7 +14,7 @@ export default function ConfigPage() {
 
   useEffect(() => { createClient().from("store_settings").select("*").single().then(({ data }) => setS(data)); }, []);
   if (!s) return <p className="text-muted">Carregando…</p>;
-  const set = (k: keyof Settings, v: string | number | boolean | null) => setS({ ...s, [k]: v });
+  const set = (k: keyof Settings, v: string | number | boolean | null) => setS((prev) => (prev ? { ...prev, [k]: v } : prev));
 
   async function uploadHero(file?: File) {
     if (!file) return;
@@ -30,6 +31,7 @@ export default function ConfigPage() {
     setSaving(true);
     if (!String(s!.delivery_days ?? "").trim()) { setSaving(false); return setMsg("Informe o prazo de entrega."); }
     if (!s!.label_title?.trim() || !s!.label_message?.trim()) { setSaving(false); return setMsg("Preencha o título e o texto da etiqueta."); }
+    if (!s!.exchange_deadline?.trim() || !s!.exchange_policy?.trim()) { setSaving(false); return setMsg("Preencha o prazo e o texto da política de trocas."); }
     const dec = (v: unknown) => Number(String(v ?? "").replace(",", "."));
     const shipMax = s!.ship_max === null || String(s!.ship_max).trim() === "" ? null : dec(s!.ship_max);
     if ([s!.ship_base, s!.ship_per_km, s!.ship_min].some((v) => !(dec(v) >= 0)) || (shipMax !== null && !(shipMax >= 0))) {
@@ -78,6 +80,7 @@ export default function ConfigPage() {
         <label><span className="label">Instagram</span><input className="input" value={s.instagram ?? ""} onChange={(e) => set("instagram", e.target.value || null)} placeholder="@dua" /></label>
         <label><span className="label">E-mail</span><input className="input" value={s.contact_email ?? ""} onChange={(e) => set("contact_email", e.target.value || null)} /></label>
       </section>
+      <ExchangePolicyEditor s={s} set={set} />
       <section className="card p-5 flex flex-col gap-4">
         <div>
           <h2 className="font-semibold text-wine">Etiqueta de envio</h2>

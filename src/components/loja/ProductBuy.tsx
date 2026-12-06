@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useCart } from "./CartProvider";
 import ShippingCalc from "./ShippingCalc";
-import { BagIcon } from "./Icons";
+import { BagIcon, SwapIcon } from "./Icons";
 import { brl, finalPrice, pixPrice } from "@/lib/format";
 import { BADGES, type ProductFull } from "@/lib/types";
 
-export default function ProductBuy({ p, pixDiscount, installments }: { p: ProductFull; pixDiscount: number; installments: number }) {
+export default function ProductBuy({ p, pixDiscount, installments, exchangeDeadline }: { p: ProductFull; pixDiscount: number; installments: number; exchangeDeadline?: string }) {
   const cart = useCart();
   const variants = useMemo(() => [...p.product_variants].sort((a, b) => a.position - b.position), [p]);
   const colors = useMemo(() => {
@@ -120,6 +120,10 @@ export default function ProductBuy({ p, pixDiscount, installments }: { p: Produc
           </div>
           <button onClick={add} className="btn-primary flex-1 h-12 text-base"><BagIcon className="w-5 h-5" /> Adicionar à sacola</button>
         </div>
+        <p className="flex items-center gap-2 text-sm text-muted -mt-2">
+          <SwapIcon className="w-4 h-4 text-rose shrink-0" />
+          <span>Troca fácil em até {exchangeDeadline || "7 dias úteis"} · <Link href="/trocas" className="text-rose-dark underline hover:text-rose">ver política</Link></span>
+        </p>
         {err && <p role="alert" className="text-sm text-red-700 -mt-2">{err}</p>}
         {added && (
           <div role="status" className="rounded-2xl bg-[#e5f4e4] text-[#1d5b22] p-4 flex flex-wrap items-center justify-between gap-3 -mt-1">
