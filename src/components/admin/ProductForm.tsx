@@ -1,5 +1,4 @@
 "use client";
-import ColorPicker from "./ColorPicker";
 import CategoryIcon from "@/components/CategoryIcon";
 import { CopyFromProduct, DescriptionPicks, SuggestInput, usedValues, type CopyPart, type DetailSource } from "./DetailHelpers";
 import { useDetectedColors } from "./useDetectedColors";
@@ -10,7 +9,8 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { brl, makeSku, slugify } from "@/lib/format";
 import { MIN_GOOD_SIDE, prepareImage } from "@/lib/image";
-import { findSaved, type SavedColor } from "@/lib/admin/savedColors";
+import type { SavedColor } from "@/lib/admin/savedColors";
+import { HEX_RE, rgbToLab, toRgb } from "@/lib/colors";
 import { BADGES, SIZES, type Badge, type Category, type ProductFull } from "@/lib/types";
 
 type ColorRow = { key: string; name: string; hex: string };
@@ -22,12 +22,21 @@ type Img = {
 };
 type MeasureRow = { bust: string; waist: string; hip: string; length: string; sleeve: string };
 
-const STEPS = ["Peça", "Fotos e cores", "Estoque", "Nome e preço", "Detalhes"];
+const STEPS = ["Peça", "Fotos", "Cores e estoque", "Nome e preço", "Detalhes"];
 const uid = () => Math.random().toString(36).slice(2, 10);
 const num = (s: string) => (s.trim() === "" ? null : Number(s.replace(",", ".")));
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 const plain = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
 const same = (a: string, b: string) => plain(a).trim().toLowerCase() === plain(b).trim().toLowerCase();
+
+/** Distância entre dois tons (quanto menor, mais parecidos). */
+function toneDist(a: string, b: string) {
+  if (!HEX_RE.test(a) || !HEX_RE.test(b)) return Infinity;
+  const la = rgbToLab(...(toRgb(a) as [number, number, number])), lb = rgbToLab(...(toRgb(b) as [number, number, number]));
+  return Math.hypot(la[0] - lb[0], la[1] - lb[1], la[2] - lb[2]);
+}
+/** Acima disso, a cor da foto não parece nenhuma cor cadastrada. */
+const FAR = 30;
 
 /** Código sugerido pelo nome: "Blusa Decote Coração" → BLU-DECO. */
 function suggestCode(name: string) {
@@ -37,8 +46,8 @@ function suggestCode(name: string) {
 }
 
 export default function ProductForm({
-  product, categories, pixDiscount, installments = 6, library = [], codes = [], savedColors = [],
-}: { product?: ProductFull; categories: Category[]; pixDiscount: number; installments?: number; library?: DetailSource[]; codes?: string[]; savedColors?: SavedColor[] }) {
+  product, categories, pixDiscount, installments = 6, library = [], codes = [], registry = [],
+}: { product?: ProductFull; categories: Category[]; pixDiscount: number; installments?: number; library?: DetailSource[]; codes?: string[]; registry?: SavedColor[] }) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const editing = !!product;
@@ -49,8 +58,10 @@ export default function ProductForm({
     [...(product?.product_variants ?? [])].sort((a, b) => a.position - b.position).forEach((v) => {
       if (!seen.has(v.color)) seen.set(v.color, { key: uid(), name: v.color, hex: v.color_hex ?? "#f4eee6" });
     });
+    // produto novo: começa com todas as cores cadastradas
+    if (!product) return registry.map((c) => ({ key: uid(), name: c.name, hex: c.hex }));
     return [...seen.values()];
-  }, [product]);
+  }, [product, registry]);
 
   const [step, setStep] = useState(1);
   const [cats, setCats] = useState(categories);
@@ -99,7 +110,7 @@ export default function ProductForm({
   const imagesRef = useRef(images);
   useEffect(() => { imagesRef.current = images; }, [images]);
   const [removed, setRemoved] = useState<{ id: string; path: string }[]>([]);
-  const [newColor, setNewColor] = useState({ name: "", hex: "#f2a7be" });
+  const [picking, setPicking] = useState(false);
   const [customSize, setCustomSize] = useState("");
   const [saving, setSaving] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -115,6 +126,7 @@ export default function ProductForm({
   const codeSet = useMemo(() => new Set(codes.map((c) => c.toUpperCase())), [codes]);
   const codeTaken = !!info.code.trim() && codeSet.has(info.code.trim().toUpperCase());
   const sku = (c: ColorRow, s: string) => makeSku(info.code || "COD", c.name, s);
+  const colorTotal = (c: ColorRow) => sizes.reduce((t, z) => t + (parseInt(stock[`${c.key}|${z}`] || "0", 10) || 0), 0);
 
   // ---------- tipo de peça (para a cor ser lida da peça certa) ----------
   const categoryName = cats.find((c) => c.id === info.category_id)?.name ?? "";
@@ -134,18 +146,23 @@ export default function ProductForm({
     for (const img of ready) {
       const top = detected[img.url].main[0];
       if (!top) { assign.set(img.key, null); continue; }
-      let c = [...colors, ...created].find((x) => same(x.name, top.name));
+      const pool = [...colors, ...created];
+      let c = pool.find((x) => same(x.name, top.name));
       if (!c) {
-        // se a cor lida já está nas cores salvas, usa o nome e o tom salvos
-        const sv = findSaved(savedColors, top.name);
-        c = [...colors, ...created].find((x) => sv && same(x.name, sv.name));
-        if (!c) { c = { key: uid(), name: sv?.name ?? top.name, hex: sv?.hex ?? top.hex }; created.push(c); }
+        // a cor cadastrada (ou já no produto) mais parecida com a da foto
+        const regOut = registry.filter((r) => !pool.some((x) => same(x.name, r.name)));
+        let best: { name: string; hex: string; key?: string } | null = null, bd = Infinity;
+        for (const x of [...pool, ...regOut]) { const d = toneDist(x.hex, top.hex); if (d < bd) { bd = d; best = x; } }
+        if (best && bd <= FAR) {
+          c = pool.find((x) => x.key === best!.key) ?? { key: uid(), name: best.name, hex: best.hex };
+          if (!pool.includes(c)) created.push(c);
+        } else { c = { key: uid(), name: top.name, hex: top.hex }; created.push(c); }
       }
       assign.set(img.key, c.key);
     }
     if (created.length) setColors((cs) => [...cs, ...created]);
     setImages((imgs) => imgs.map((i) => (assign.has(i.key) ? { ...i, colorKey: assign.get(i.key)!, auto: false } : i)));
-  }, [detected, images, colors, savedColors]);
+  }, [detected, images, colors, registry]);
 
   // aviso ao sair com fotos novas ainda não salvas
   const unsaved = images.some((i) => !i.id);
@@ -172,22 +189,11 @@ export default function ProductForm({
   }
 
   // ---------- cores e tamanhos ----------
-  function addColor() {
-    const name = newColor.name.trim();
-    if (!name) return;
-    if (colors.some((c) => same(c.name, name))) return setMsg({ type: "err", text: "Essa cor já foi adicionada." });
-    // nome igual a uma cor salva e tom não escolhido: usa o tom salvo
-    const sv = findSaved(savedColors, name);
-    const hex = sv && newColor.hex === "#f2a7be" ? sv.hex : newColor.hex;
-    setColors((cs) => [...cs, { key: uid(), name: sv?.name ?? name, hex }]);
-    setNewColor({ name: "", hex: "#f2a7be" });
-    setMsg(null);
-  }
-  /** Toque numa cor salva: adiciona ao produto, ou tira se já estiver. */
-  function toggleSaved(sc: SavedColor) {
-    const c = colors.find((x) => same(x.name, sc.name));
-    if (c) return removeColor(c.key);
-    setColors((cs) => [...cs, { key: uid(), name: sc.name, hex: sc.hex }]);
+  /** Cores cadastradas que este produto ainda não tem. */
+  const regOut = registry.filter((r) => !colors.some((c) => same(c.name, r.name)));
+  function addRegistered(r: SavedColor) {
+    if (colors.some((c) => same(c.name, r.name))) return;
+    setColors((cs) => [...cs, { key: uid(), name: r.name, hex: r.hex }]);
     setMsg(null);
   }
   function removeColor(key: string) {
@@ -240,16 +246,24 @@ export default function ProductForm({
       return copy;
     });
   }
+  /** Troca a cor da foto; "reg:Nome" é uma cor cadastrada que o produto ainda não tem. */
+  function pickImageColor(key: string, value: string) {
+    if (value.startsWith("reg:")) {
+      const r = registry.find((x) => x.name === value.slice(4));
+      if (!r) return;
+      const c = { key: uid(), name: r.name, hex: r.hex };
+      setColors((cs) => [...cs, c]);
+      return setImageColor(key, c.key);
+    }
+    setImageColor(key, value || null);
+  }
   function setImageColor(key: string, colorKey: string | null) {
     setImages((imgs) => imgs.map((i) => (i.key === key ? { ...i, colorKey, auto: false } : i)));
   }
   /** Move a foto para a cor com esse nome (cria a cor se não existir). */
   function moveToNamed(key: string, name: string, hex: string) {
     let c = colors.find((x) => same(x.name, name));
-    if (!c) {
-      const sv = findSaved(savedColors, name);
-      c = { key: uid(), name: sv?.name ?? name, hex: sv?.hex ?? hex }; const nc = c; setColors((cs) => [...cs, nc]);
-    }
+    if (!c) { c = { key: uid(), name, hex }; const nc = c; setColors((cs) => [...cs, nc]); }
     setImageColor(key, c.key);
   }
   function removeImage(key: string) {
@@ -262,8 +276,10 @@ export default function ProductForm({
   // ---------- conferência de cada etapa ----------
   function problem(n: number): string | null {
     if (n === 1 && cats.length > 0 && !info.category_id) return "Escolha a categoria da peça.";
-    if (n === 2 && colors.length === 0) return images.length ? "Espere as cores das fotos ou adicione uma cor." : "Envie as fotos da peça (ou adicione uma cor sem foto).";
+    if (n === 2 && images.some((i) => i.auto)) return "Espere o painel terminar de ler as cores das fotos.";
     if (n === 3 && sizes.length === 0) return "Escolha pelo menos um tamanho.";
+    if (n === 3 && colors.length === 0) return "Adicione pelo menos uma cor.";
+    if (n === 3 && !editing && !colors.some((c) => colorTotal(c) > 0)) return "Digite a quantidade de pelo menos uma cor.";
     if (n === 4) {
       if (!info.name.trim()) return "Escreva o nome do produto.";
       if (!info.code.trim()) return "Preencha o código do produto.";
@@ -313,9 +329,19 @@ export default function ProductForm({
         id = data.id as string;
       }
 
+      // produto novo: a cor sem nenhuma peça sai do produto (e as fotos dela também)
+      const dropped = editing ? [] : colors.filter((c) => colorTotal(c) === 0);
+      const droppedImgs = images.filter((i) => dropped.some((c) => c.key === i.colorKey));
+      const dropPaths = droppedImgs.map((i) => i.path).filter((x): x is string => !!x);
+      if (dropPaths.length) await supabase.storage.from("produtos").remove(dropPaths);
+      // cores com foto primeiro: a primeira é a de destaque (capa da vitrine)
+      const kept = colors.filter((c) => !dropped.includes(c));
+      const hasPhoto = (c: ColorRow) => images.some((i) => !i.auto && i.colorKey === c.key);
+      const saveColors = [...kept.filter(hasPhoto), ...kept.filter((c) => !hasPhoto(c))];
+
       // variações (cor × tamanho)
       const existing = product?.product_variants ?? [];
-      const wanted = colors.flatMap((c, ci) => sizes.map((s, si) => ({
+      const wanted = saveColors.flatMap((c, ci) => sizes.map((s, si) => ({
         color: c.name.trim(), color_hex: c.hex, size: s, stock: Math.max(0, parseInt(stock[`${c.key}|${s}`] || "0", 10) || 0),
         sku: sku(c, s), position: ci * 100 + si,
       })));
@@ -351,7 +377,7 @@ export default function ProductForm({
         await supabase.storage.from("produtos").remove(removed.map((r) => r.path));
         await supabase.from("product_images").delete().in("id", removed.map((r) => r.id));
       }
-      const groups = [null, ...colors.map((c) => c.key)];
+      const groups = [null, ...saveColors.map((c) => c.key)];
       const savedIds = new Map<string, string>();
       for (const g of groups) {
         const list = images.filter((i) => i.colorKey === g);
@@ -369,7 +395,8 @@ export default function ProductForm({
         }
       }
 
-      setImages((imgs) => imgs.map((i) => (savedIds.has(i.key) ? { ...i, id: savedIds.get(i.key) } : i)));
+      setImages((imgs) => imgs.filter((i) => !droppedImgs.includes(i)).map((i) => (savedIds.has(i.key) ? { ...i, id: savedIds.get(i.key) } : i)));
+      if (dropped.length) setColors(saveColors);
       setRemoved([]);
       setMsg({ type: "ok", text: active ? "Produto salvo!" : "Rascunho salvo. Ele não aparece na loja até você publicar." });
       // produto novo: volta para um cadastro em branco, com o aviso de sucesso no topo
@@ -428,16 +455,23 @@ export default function ProductForm({
     router.refresh();
   }
 
-  const totalStock = colors.reduce((s, c) => s + sizes.reduce((t, z) => t + (parseInt(stock[`${c.key}|${z}`] || "0", 10) || 0), 0), 0);
+  const totalStock = colors.reduce((s, c) => s + colorTotal(c), 0);
+  const colorHasPhoto = (c: ColorRow) => images.some((i) => !i.auto && i.colorKey === c.key);
+  const photoColors = colors.filter(colorHasPhoto);
+  const stockRows = [...photoColors, ...colors.filter((c) => !colorHasPhoto(c))];
+  const zeroColors = colors.filter((c) => colorTotal(c) === 0);
+  const zeroWithPhoto = zeroColors.filter(colorHasPhoto);
+  const cover = images.find((i) => !i.auto && i.colorKey === photoColors[0]?.key) ?? images.find((i) => !i.auto);
   const pending = images.filter((i) => i.auto);
   const general = images.filter((i) => !i.auto && i.colorKey === null);
-  const cover = images.find((i) => !i.auto && i.colorKey === colors[0]?.key) ?? images.find((i) => !i.auto);
+
 
   const tile = (img: Img, idx: number, groupLen: number, color: ColorRow | null) => {
     const det = detected[img.url];
     const top = det?.main[0];
     const small = img.width && img.height && Math.max(img.width, img.height) < MIN_GOOD_SIDE;
-    const mismatch = color && top && !same(top.name, color.name) ? top : null;
+    // com cores cadastradas, a foto já vai para a cor cadastrada mais parecida: não sugere nomes de fora
+    const mismatch = !registry.length && color && top && !same(top.name, color.name) ? top : null;
     return (
       <figure key={img.key} className="w-32 sm:w-36" data-testid="foto">
         <div className="relative aspect-[4/5] rounded-xl overflow-hidden bg-blush">
@@ -475,8 +509,9 @@ export default function ProductForm({
         {!img.auto && (
           <figcaption className="mt-1 flex flex-col gap-1">
             <label className="sr-only" htmlFor={`cor-${img.key}`}>Cor desta foto</label>
-            <select id={`cor-${img.key}`} className="input h-8 text-xs px-2" value={img.colorKey ?? ""} onChange={(e) => setImageColor(img.key, e.target.value || null)}>
+            <select id={`cor-${img.key}`} className="input h-8 text-xs px-2" value={img.colorKey ?? ""} onChange={(e) => pickImageColor(img.key, e.target.value)}>
               {colors.map((c) => <option key={c.key} value={c.key}>{c.name || "Sem nome"}</option>)}
+              {regOut.map((r) => <option key={`reg-${r.name}`} value={`reg:${r.name}`}>{r.name}</option>)}
               <option value="">Todas as cores</option>
             </select>
             <span className="flex justify-between">
@@ -556,7 +591,7 @@ export default function ProductForm({
       )}
 
       {step === 2 && (
-        <Panel title="Fotos e cores" subtitle="Envie as fotos de todas as cores juntas. O painel lê a cor de cada foto e separa por cor.">
+        <Panel title="Fotos" subtitle="Envie as fotos de todas as cores juntas. O painel lê a cor de cada foto e separa pelas suas cores cadastradas. As quantidades vêm no próximo passo.">
           <label htmlFor="up-geral"
             onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)}
             onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(null, e.dataTransfer.files); }}
@@ -578,41 +613,31 @@ export default function ProductForm({
             </div>
           )}
 
-          {colors.length > 0 && pending.length === 0 && images.length > 0 && !detecting && (
+          {photoColors.length > 0 && pending.length === 0 && !detecting && (
             <div className="rounded-xl bg-white border border-line px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1" role="status">
               <span className="text-lg text-wine" aria-hidden>✓</span>
-              <strong className="text-wine">{colors.length === 1 ? "Fotos separadas em 1 cor" : `Fotos separadas em ${colors.length} cores`}</strong>
-              <span className="text-sm text-muted">Confira os nomes e o tom. Nada é publicado antes do fim.</span>
+              <strong className="text-wine">{photoColors.length === 1 ? "Fotos separadas em 1 cor" : `Fotos separadas em ${photoColors.length} cores`}</strong>
+              <span className="text-sm text-muted">Se o painel errar a cor de uma foto, troque embaixo dela.</span>
             </div>
           )}
 
-          {savedColors.length > 0 && (
-            <SavedColorChips list={savedColors} isOn={(n) => colors.some((c) => same(c.name, n))} onToggle={toggleSaved} />
-          )}
-
-          {colors.map((c, ci) => {
+          {photoColors.map((c, ci) => {
             const list = images.filter((i) => !i.auto && i.colorKey === c.key);
-            // a primeira cor da lista é a que aparece na vitrine (ordem das variações)
-            const featured = ci === 0 && colors.length > 1;
+            // a primeira cor com foto é a de destaque: a capa da vitrine e a cor que abre no produto
+            const featured = ci === 0 && photoColors.length > 1;
             const smallCount = list.filter((i) => i.width && i.height && Math.max(i.width, i.height) < MIN_GOOD_SIDE).length;
             return (
               <section key={c.key} id={`cor-${c.key}`} className={`rounded-2xl border bg-white p-4 flex flex-col gap-3 ${featured ? "border-[#c9a227] shadow-[0_0_0_2px_rgba(201,162,39,.25)]" : "border-line"}`} aria-label={`Cor ${c.name}`}>
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="w-11 h-11 rounded-xl border border-black/10 shrink-0" style={{ background: c.hex }} aria-hidden />
-                  <label className="sr-only" htmlFor={`nome-${c.key}`}>Nome da cor</label>
-                  <input id={`nome-${c.key}`} className="input h-10 w-44" value={c.name}
-                    onChange={(e) => setColors((cs) => cs.map((x) => (x.key === c.key ? { ...x, name: e.target.value } : x)))} />
-                  <ColorPicker variant="button" part={part} hex={c.hex} name={c.name} label={`Ajustar o tom da cor ${c.name}`}
-                    photos={[...list, ...images.filter((i) => i.colorKey !== c.key)].map((i) => i.url)}
-                    onPick={(v) => setColors((cs) => cs.map((x) => (x.key === c.key ? { ...x, hex: v.hex, name: v.name || x.name } : x)))} />
-                  <span className="text-xs rounded-full bg-blush text-wine px-3 py-1">{list.length} foto{list.length === 1 ? "" : "s"}{list.length ? (featured ? " · a 1ª é a capa da vitrine" : " · a 1ª é a capa") : ""}</span>
-                  {colors.length > 1 && (featured ? (
+                  <strong className="text-wine text-lg font-medium">{c.name}</strong>
+                  <span className="text-xs rounded-full bg-blush text-wine px-3 py-1">{list.length} foto{list.length === 1 ? "" : "s"} · a 1ª é a capa</span>
+                  {photoColors.length > 1 && (featured ? (
                     <span className="inline-flex items-center gap-1 h-9 px-3 rounded-full text-sm font-semibold bg-[#fff4d6] text-[#8a5f00]">★ Destaque na vitrine</span>
                   ) : (
                     <button type="button" onClick={() => featureColor(c.key)} aria-label={`Destacar a cor ${c.name} na vitrine`}
-                      className="inline-flex items-center gap-1 h-9 px-3 rounded-full text-sm border border-[#ebc9d2] text-wine hover:border-[#c9a227] hover:bg-[#fff4d6]">☆ Destacar</button>
+                      className="inline-flex items-center gap-1 h-9 px-3 rounded-full text-sm border border-[#ebc9d2] text-wine hover:border-[#c9a227] hover:bg-[#fff4d6]">☆ Destacar na vitrine</button>
                   ))}
-                  <button type="button" onClick={() => removeColor(c.key)} className="ml-auto text-sm text-red-700 hover:underline">Remover cor</button>
                 </div>
                 <div className="flex flex-wrap gap-3">
                   {list.map((img, i) => tile(img, i, list.length, c))}
@@ -641,26 +666,14 @@ export default function ProductForm({
             </section>
           )}
 
-          <div className="rounded-2xl border border-dashed border-rose-light p-4 flex flex-wrap items-end gap-2">
-            <div className="w-full text-sm text-muted">{savedColors.length ? "Cor nova, que ainda não está na lista acima?" : colors.length ? "Faltou uma cor sem foto?" : "Ainda sem fotos? Você pode adicionar a cor à mão."}</div>
-            <div>
-              <label htmlFor="color-name" className="text-xs text-muted">Nome da cor</label>
-              <input id="color-name" className="input w-48" value={newColor.name} placeholder="Off White"
-                onChange={(e) => setNewColor((c) => ({ ...c, name: e.target.value }))}
-                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addColor(); } }} />
-            </div>
-            <div>
-              <span className="block text-xs text-muted">Tom</span>
-              <ColorPicker part={part} hex={newColor.hex} name={newColor.name} photos={images.map((i) => i.url)} label="Escolher o tom da nova cor (conta-gotas e paleta)"
-                onPick={(v) => setNewColor({ hex: v.hex, name: v.name })} />
-            </div>
-            <button type="button" className="btn-outline h-11" onClick={addColor}>+ Adicionar cor</button>
-          </div>
+          {images.length === 0 && (
+            <p className="text-sm text-muted">{registry.length ? "Sem fotos ainda. Você pode seguir e enviar depois." : <>Você ainda não tem cores cadastradas. <Link href="/admin/cores" className="underline text-rose-dark">Cadastre as cores</Link> para elas já virem prontas em todo produto novo.</>}</p>
+          )}
         </Panel>
       )}
 
       {step === 3 && (
-        <Panel title="Tamanhos e estoque" subtitle={`${totalStock} peças em estoque. O código de cada variação (SKU) é criado sozinho.`}>
+        <Panel title="Cores e estoque" subtitle={`${totalStock} peças em estoque. ${editing ? "" : "Todas as suas cores cadastradas já estão aqui: remova as que esta peça não tem. "}O código de cada variação (SKU) é criado sozinho.`}>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Tamanhos disponíveis">
             {[...SIZES, ...sizes.filter((s) => !SIZES.includes(s))].map((s) => (
               <button type="button" key={s} onClick={() => toggleSize(s)} aria-pressed={sizes.includes(s)}
@@ -675,37 +688,65 @@ export default function ProductForm({
             </div>
           </div>
           {colors.length === 0 ? (
-            <p className="text-sm text-muted">Nenhuma cor ainda. <button type="button" className="underline text-rose-dark" onClick={() => go(2)}>Volte para Fotos e cores</button>.</p>
+            <p className="text-sm text-muted">Nenhuma cor neste produto. Use “+ Adicionar cor cadastrada” abaixo{registry.length ? "" : <> ou <Link href="/admin/cores" className="underline text-rose-dark">cadastre suas cores</Link></>}.</p>
           ) : sizes.length > 0 ? (
-            <div className="relative overflow-x-auto rounded-xl border border-line bg-white">
-              <table className="w-full text-sm">
-                <thead className="bg-blush/60 text-wine">
-                  <tr>
-                    <th className="p-3 text-left">Cor</th>
-                    {sizes.map((s) => <th key={s} className="p-3 text-center">{s}</th>)}
-                    <th className="p-3 text-center">Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {colors.map((c) => (
-                    <tr key={c.key} className="border-t border-line">
-                      <td className="p-3"><span className="flex items-center gap-2 whitespace-nowrap"><span className="w-4 h-4 rounded-full border border-black/15" style={{ background: c.hex }} />{c.name}</span></td>
+            <div className="rounded-xl border border-line bg-white divide-y divide-line">
+              {stockRows.map((c) => {
+                const t = colorTotal(c);
+                const nPh = images.filter((i) => !i.auto && i.colorKey === c.key).length;
+                return (
+                  <div key={c.key} className="p-3 flex flex-col md:flex-row md:items-center gap-2 md:gap-4">
+                    <div className="md:w-64 shrink-0 flex items-center gap-2 min-w-0">
+                      <span className="w-5 h-5 rounded-full border border-black/15 shrink-0" style={{ background: c.hex }} aria-hidden />
+                      <span className={`truncate font-medium ${t || editing ? "text-wine" : "text-muted"}`}>{c.name}</span>
+                      {nPh > 0 && <span className="text-[11px] rounded-full bg-blush text-wine px-2 py-0.5 whitespace-nowrap" title={`${nPh} foto(s)`}>📷 {nPh}</span>}
+                      {!t && !editing && <span className="text-[11px] rounded-full bg-[#fde2e1] text-[#b3261e] px-2 py-0.5 whitespace-nowrap">sem peças</span>}
+                      <button type="button" onClick={() => removeColor(c.key)} className="ml-auto md:hidden text-sm text-red-700 hover:underline" aria-label={`Remover a cor ${c.name}`}>Remover</button>
+                    </div>
+                    <div className="flex-1 grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(sizes.length, 4)}, minmax(0, 1fr))` }}>
                       {sizes.map((s) => (
-                        <td key={s} className="p-2 text-center">
-                          <input aria-label={`Estoque ${c.name} ${s}`} inputMode="numeric" className="input h-9 w-16 text-center px-1"
+                        <label key={s} className="flex flex-col items-center gap-0.5 min-w-0">
+                          <span className="text-xs font-semibold text-wine">{s}</span>
+                          <input aria-label={`Estoque ${c.name} ${s}`} inputMode="numeric" className="input h-10 w-full max-w-20 text-center px-1"
                             value={stock[`${c.key}|${s}`] ?? ""} placeholder="0"
                             onChange={(e) => setStock((st) => ({ ...st, [`${c.key}|${s}`]: e.target.value.replace(/\D/g, "") }))} />
-                          <span className="block text-[10px] text-muted mt-1">{sku(c, s)}</span>
-                        </td>
+                        </label>
                       ))}
-                      <td className="p-3 text-center font-semibold text-wine">{sizes.reduce((t, z) => t + (parseInt(stock[`${c.key}|${z}`] || "0", 10) || 0), 0)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                    </div>
+                    <div className="hidden md:flex items-center gap-4 shrink-0">
+                      <span className="w-10 text-center font-semibold text-wine" title="Total">{t}</span>
+                      <button type="button" onClick={() => removeColor(c.key)} className="text-sm text-red-700 hover:underline" aria-label={`Remover a cor ${c.name}`}>Remover</button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           ) : <p className="text-sm text-muted">Toque nos tamanhos que a peça tem.</p>}
-          <p className="text-xs text-muted">Deixe 0 no que acabou: o tamanho aparece como esgotado na loja.</p>
+
+          {regOut.length > 0 && (picking ? (
+            <div className="rounded-2xl border border-dashed border-rose-light p-4 flex flex-col gap-2">
+              <span className="text-sm text-muted">Toque na cor para adicionar a este produto:</span>
+              <div className="flex flex-wrap gap-2">
+                {regOut.map((r) => (
+                  <button key={r.name} type="button" onClick={() => addRegistered(r)}
+                    className="inline-flex items-center gap-2 h-10 pl-1.5 pr-3.5 rounded-full border border-[#ebc9d2] bg-white text-sm text-wine hover:border-rose">
+                    <span className="w-6 h-6 rounded-full ring-1 ring-inset ring-black/15" style={{ background: r.hex }} aria-hidden />{r.name}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="self-start text-sm text-rose-dark hover:underline" onClick={() => setPicking(false)}>Fechar</button>
+            </div>
+          ) : (
+            <button type="button" className="btn-outline h-11 self-start" onClick={() => setPicking(true)}>+ Adicionar cor cadastrada ({regOut.length})</button>
+          ))}
+
+          {!editing && zeroColors.length > 0 && colors.length > zeroColors.length && (
+            <p className="text-sm rounded-xl bg-[#fff6e5] border border-[#f2d39a] text-[#6b4a12] px-3 py-2">
+              <b>{zeroColors.map((c) => c.name).join(", ")}</b> {zeroColors.length === 1 ? "está" : "estão"} sem peças. Ao salvar, {zeroColors.length === 1 ? "essa cor sai" : "essas cores saem"} deste produto e não {zeroColors.length === 1 ? "aparece" : "aparecem"} na loja.
+              {zeroWithPhoto.length > 0 && <> <b>Atenção:</b> {zeroWithPhoto.map((c) => c.name).join(", ")} {zeroWithPhoto.length === 1 ? "tem foto, e ela sai" : "têm fotos, e elas saem"} junto.</>}
+            </p>
+          )}
+          {editing && <p className="text-xs text-muted">Deixe 0 no que acabou: o tamanho aparece como esgotado na loja.</p>}
         </Panel>
       )}
 
@@ -755,7 +796,7 @@ export default function ProductForm({
                   {info.badge && <span className="absolute top-3 left-3 bg-white text-rose-dark text-[11px] font-semibold tracking-wider px-3 py-1 rounded-full uppercase">{BADGES[info.badge as Badge]}</span>}
                 </div>
                 <div className="p-3 flex flex-col gap-1">
-                  <div className="flex gap-1.5">{colors.map((c) => <span key={c.key} title={c.name} className="w-3.5 h-3.5 rounded-full ring-1 ring-inset ring-black/15" style={{ background: c.hex }} />)}</div>
+                  <div className="flex gap-1.5">{(editing ? stockRows : stockRows.filter((c) => colorTotal(c) > 0)).map((c) => <span key={c.key} title={c.name} className="w-3.5 h-3.5 rounded-full ring-1 ring-inset ring-black/15" style={{ background: c.hex }} />)}</div>
                   <span className="text-[15px] text-ink">{info.name || "Nome do produto"}</span>
                   {finalP > 0 ? (
                     <>
@@ -895,39 +936,5 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
       {children}
       {hint && <span className="block text-xs text-muted mt-1">{hint}</span>}
     </label>
-  );
-}
-
-const SHOW_FIRST = 10;
-
-/** "Suas cores": as cores já usadas na loja, mais usadas primeiro. Um toque adiciona ou tira do produto. */
-function SavedColorChips({ list, isOn, onToggle }: { list: SavedColor[]; isOn: (name: string) => boolean; onToggle: (c: SavedColor) => void }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? list : list.slice(0, SHOW_FIRST);
-  return (
-    <section className="rounded-2xl border border-line bg-white p-4 flex flex-col gap-3" aria-labelledby="suas-cores">
-      <div>
-        <strong id="suas-cores" className="text-wine">Suas cores</strong>
-        <p className="text-xs text-muted">Toque para adicionar a cor a este produto, com o nome e o tom de sempre. Toque de novo para tirar.</p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {shown.map((c) => {
-          const on = isOn(c.name);
-          return (
-            <button key={c.name} type="button" onClick={() => onToggle(c)} aria-pressed={on}
-              className={`inline-flex items-center gap-2 h-10 pl-1.5 pr-3.5 rounded-full border text-sm ${on ? "bg-wine border-wine text-white" : "bg-white border-[#ebc9d2] text-wine hover:border-rose"}`}>
-              <span className="w-6 h-6 rounded-full ring-1 ring-inset ring-black/15" style={{ background: c.hex }} aria-hidden />
-              {c.name}
-              {on && <span aria-hidden>✓</span>}
-            </button>
-          );
-        })}
-      </div>
-      {list.length > SHOW_FIRST && (
-        <button type="button" className="self-start text-sm font-semibold text-rose-dark hover:underline" onClick={() => setAll((v) => !v)}>
-          {all ? "Mostrar só as mais usadas" : `Ver todas as ${list.length} cores`}
-        </button>
-      )}
-    </section>
   );
 }

@@ -10,7 +10,7 @@ export default async function NovoProduto({ searchParams }: { searchParams: Prom
   const { salvo } = await searchParams;
   const savedId = salvo && UUID.test(salvo) ? salvo : null;
   const supabase = await createClient();
-  const [{ data: categories }, { data: settings }, library, savedColors, { data: codeRows }, { data: saved }] = await Promise.all([
+  const [{ data: categories }, { data: settings }, library, registry, { data: codeRows }, { data: saved }] = await Promise.all([
     supabase.from("categories").select("*").order("position"),
     supabase.from("store_settings").select("pix_discount, max_installments").single(),
     getDetailLibrary(supabase),
@@ -33,7 +33,7 @@ export default async function NovoProduto({ searchParams }: { searchParams: Prom
         </div>
       )}
       <h1 className="h-serif text-4xl">{saved ? "Cadastrar o próximo" : "Novo produto"}</h1>
-      <ProductForm key={savedId ?? "novo"} categories={categories ?? []} pixDiscount={Number(settings?.pix_discount ?? 0.05)} installments={Number(settings?.max_installments ?? 6)} library={library} codes={(codeRows ?? []).map((r) => r.code)} savedColors={savedColors} />
+      <ProductForm key={savedId ?? "novo"} categories={categories ?? []} pixDiscount={Number(settings?.pix_discount ?? 0.05)} installments={Number(settings?.max_installments ?? 6)} library={library} codes={(codeRows ?? []).map((r) => r.code)} registry={registry} />
     </div>
   );
 }
