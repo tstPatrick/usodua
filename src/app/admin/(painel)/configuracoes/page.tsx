@@ -5,6 +5,7 @@ import type { Settings } from "@/lib/types";
 import DistanceShipping from "@/components/admin/DistanceShipping";
 import ExchangePolicyEditor from "@/components/admin/ExchangePolicyEditor";
 import HeroImagesEditor from "@/components/admin/HeroImagesEditor";
+import SaleNotifications from "@/components/admin/SaleNotifications";
 
 export default function ConfigPage() {
   const supabase = createClient();
@@ -79,6 +80,7 @@ export default function ConfigPage() {
         <label><span className="label">Instagram</span><input className="input" value={s.instagram ?? ""} onChange={(e) => set("instagram", e.target.value || null)} placeholder="@dua" /></label>
         <label><span className="label">E-mail</span><input className="input" value={s.contact_email ?? ""} onChange={(e) => set("contact_email", e.target.value || null)} /></label>
       </section>
+      <SaleNotifications />
       <ExchangePolicyEditor s={s} set={set} />
       <section className="card p-5 flex flex-col gap-4">
         <div>

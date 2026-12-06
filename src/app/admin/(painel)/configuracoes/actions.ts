@@ -59,3 +59,14 @@ export async function testCep(cepInput: string, rule: DistanceRule):
     return { ok: false, error: (e as Error).message };
   }
 }
+
+/** Botão "Enviar aviso de teste": manda para todos os aparelhos ativados e para o e-mail. */
+export async function sendTestNotification(): Promise<{ push: { sent: number; failed: number }; email: { sent: boolean; error?: string } } | { error: string }> {
+  try {
+    await adminClient();
+    const { notifyTest } = await import("@/lib/notify");
+    return await notifyTest();
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
