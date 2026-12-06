@@ -35,23 +35,6 @@ function suggestCode(name: string) {
   return words.slice(0, 2).map((w, i) => w.slice(0, i === 0 ? 3 : 4)).join("-");
 }
 
-/**
- * Próximo código livre na sequência: REG-ALCA01, REG-ALCA02...
- * Usa o menor número que não existe, então o número de um produto apagado volta a ser usado.
- * Um código antigo sem número (REG-ALCA) conta como o 01.
- */
-function nextCode(base: string, codes: string[]) {
-  const b = base.trim().toUpperCase().replace(/\d+$/, "");
-  if (!b) return "";
-  const esc = b.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re = new RegExp(`^${esc}(\\d+)?$`);
-  const taken = new Set<number>();
-  codes.forEach((c) => { const m = c.toUpperCase().match(re); if (m) taken.add(m[1] ? parseInt(m[1], 10) : 1); });
-  let n = 1;
-  while (taken.has(n)) n++;
-  return `${b}${String(n).padStart(2, "0")}`;
-}
-
 export default function ProductForm({
   product, categories, pixDiscount, installments = 6, library = [], codes = [],
 }: { product?: ProductFull; categories: Category[]; pixDiscount: number; installments?: number; library?: DetailSource[]; codes?: string[] }) {
@@ -125,7 +108,6 @@ export default function ProductForm({
   const pixSave = finalP > 0 ? finalP - pixP : 0;
   const codeSet = useMemo(() => new Set(codes.map((c) => c.toUpperCase())), [codes]);
   const codeTaken = !!info.code.trim() && codeSet.has(info.code.trim().toUpperCase());
-  const codeFree = codeTaken ? nextCode(info.code, codes) : "";
   const sku = (c: ColorRow, s: string) => makeSku(info.code || "COD", c.name, s);
 
   // ---------- tipo de peça (para a cor ser lida da peça certa) ----------
@@ -261,7 +243,6 @@ export default function ProductForm({
     if (n === 4) {
       if (!info.name.trim()) return "Escreva o nome do produto.";
       if (!info.code.trim()) return "Preencha o código do produto.";
-      if (codeTaken) return `O código ${info.code.trim().toUpperCase()} já existe em outro produto. Use ${codeFree}.`;
       if (!(price > 0)) return "Informe o preço.";
       if (promo !== null && promo >= price) return "O preço promocional deve ser menor que o preço no cartão.";
       if (pixOwn !== null && !(pixOwn > 0)) return "O preço no Pix precisa ser maior que zero (ou deixe vazio).";
@@ -697,16 +678,15 @@ export default function ProductForm({
             <div className="flex flex-col gap-4">
               <Field label="Nome do produto">
                 <input className="input" value={info.name} placeholder="Blusa Decote Coração"
-                  onChange={(e) => { set("name", e.target.value); if (!codeTouched) set("code", nextCode(suggestCode(e.target.value), codes)); }} />
+                  onChange={(e) => { set("name", e.target.value); if (!codeTouched) set("code", suggestCode(e.target.value)); }} />
               </Field>
-              <Field label="Código do produto" hint={codeTaken ? undefined : codeTouched ? "Sem acento e sem espaço." : "Sugerido pelo nome, já no próximo número livre. Pode trocar."}>
-                <input className={`input uppercase ${codeTaken ? "border-red-600" : ""}`} aria-invalid={codeTaken} value={info.code} onChange={(e) => { setCodeTouched(true); set("code", e.target.value.toUpperCase().replace(/\s/g, "-")); }} />
+              <Field label="Código do produto" hint={codeTaken ? undefined : codeTouched ? "Sem acento e sem espaço." : "Sugerido pelo nome. Pode trocar."}>
+                <input className="input uppercase" value={info.code} onChange={(e) => { setCodeTouched(true); set("code", e.target.value.toUpperCase().replace(/\s/g, "-")); }} />
               </Field>
               {codeTaken && (
-                <div role="alert" className="-mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-800">
-                  <span>O código <b>{info.code.trim().toUpperCase()}</b> já existe em outro produto.</span>
-                  <button type="button" className="underline font-semibold" onClick={() => set("code", codeFree)}>Usar {codeFree}</button>
-                </div>
+                <p role="status" className="-mt-2 rounded-xl bg-[#fff6e5] border border-[#f2d39a] text-[#6b4a12] px-3 py-2 text-sm">
+                  Já existe um produto cadastrado com o código <b>{info.code.trim().toUpperCase()}</b>.
+                </p>
               )}
               <div className="grid sm:grid-cols-2 gap-4">
                 <Field label="Preço no cartão de crédito (R$)" hint={finalP > 0 ? `Em até ${installments}x de ${brl(finalP / installments)} sem juros.` : `Parcelado em até ${installments}x sem juros.`}>
