@@ -14,7 +14,7 @@ export default function ConfigPage() {
 
   useEffect(() => { createClient().from("store_settings").select("*").single().then(({ data }) => setS(data)); }, []);
   if (!s) return <p className="text-muted">Carregando…</p>;
-  const set = (k: keyof Settings, v: string | number | boolean | null) => setS((prev) => (prev ? { ...prev, [k]: v } : prev));
+  const set = (k: keyof Settings, v: Settings[keyof Settings]) => setS((prev) => (prev ? { ...prev, [k]: v } : prev));
 
   async function uploadHero(file?: File) {
     if (!file) return;

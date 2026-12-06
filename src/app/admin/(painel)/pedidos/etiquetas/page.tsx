@@ -20,7 +20,7 @@ export default async function EtiquetasPage({ searchParams }: { searchParams: Pr
   else q = q.eq("status", status === "em_separacao" ? "em_separacao" : "pago").is("archived_at", null);
   const [{ data: orders }, { data: s }] = await Promise.all([
     q.limit(100),
-    supabase.from("store_settings").select("instagram, label_title, label_message, label_format").single(),
+    supabase.from("store_settings").select("instagram, label_title, label_message, label_format, exchange_deadline").single(),
   ]);
 
   const labels: LabelData[] = (orders ?? []).map((o) => ({
@@ -44,6 +44,7 @@ export default async function EtiquetasPage({ searchParams }: { searchParams: Pr
           message: s?.label_message ?? "Poste, marque a gente no Instagram e concorra a descontos incríveis.",
           format: (s?.label_format as LabelFormat) ?? "termica",
           instagram: s?.instagram ?? null,
+          exchange: s?.exchange_deadline?.trim() || null,
         }} />
       ) : (
         <div className="card p-10 text-center text-muted flex flex-col gap-2">
