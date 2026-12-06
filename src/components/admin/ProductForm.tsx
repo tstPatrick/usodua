@@ -1,6 +1,7 @@
 "use client";
 import ColorPicker from "./ColorPicker";
 import CategoryIcon from "@/components/CategoryIcon";
+import { CopyFromProduct, DescriptionPicks, SuggestInput, usedValues, type CopyPart, type DetailSource } from "./DetailHelpers";
 import { useDetectedColors } from "./useDetectedColors";
 import { PART_LABEL, PART_SHORT, partFromCategory, type GarmentPart } from "@/lib/colorDetect";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -35,8 +36,8 @@ function suggestCode(name: string) {
 }
 
 export default function ProductForm({
-  product, categories, pixDiscount, installments = 6,
-}: { product?: ProductFull; categories: Category[]; pixDiscount: number; installments?: number }) {
+  product, categories, pixDiscount, installments = 6, library = [],
+}: { product?: ProductFull; categories: Category[]; pixDiscount: number; installments?: number; library?: DetailSource[] }) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const editing = !!product;
@@ -353,6 +354,39 @@ export default function ProductForm({
     } finally {
       setSaving(false);
     }
+  }
+
+  // ---------- reaproveitar detalhes de outros produtos ----------
+  const used = useMemo(() => ({
+    fabric: usedValues(library, "fabric"), care: usedValues(library, "care"),
+    model_info: usedValues(library, "model_info"), collection: usedValues(library, "collection"),
+  }), [library]);
+
+  function copyFrom(src: DetailSource, parts: CopyPart[]) {
+    const done: string[] = [];
+    const patch: Partial<typeof info> = {};
+    if (parts.includes("description") && src.description) { patch.description = src.description; done.push("descrição"); }
+    if (parts.includes("fabric") && src.fabric) { patch.fabric = src.fabric; done.push("tecido"); }
+    if (parts.includes("care") && src.care) { patch.care = src.care; done.push("cuidados"); }
+    if (parts.includes("model_info") && src.model_info) { patch.model_info = src.model_info; done.push("info da modelo"); }
+    if (parts.includes("package")) {
+      Object.assign(patch, { weight_g: str(src.weight_g), length_cm: str(src.length_cm), width_cm: str(src.width_cm), height_cm: str(src.height_cm) });
+      done.push("peso e embalagem");
+    }
+    setInfo((s) => ({ ...s, ...patch }));
+    let note = "";
+    if (parts.includes("measures")) {
+      const match = src.measures.filter((m) => sizes.includes(m.size));
+      if (match.length) {
+        setMeasures((cur) => {
+          const n = { ...cur };
+          match.forEach((m) => { n[m.size] = { bust: str(m.bust), waist: str(m.waist), hip: str(m.hip), length: str(m.length), sleeve: str(m.sleeve) }; });
+          return n;
+        });
+        done.push(`medidas (${match.map((m) => m.size).join(", ")})`);
+      } else note = " As medidas não foram copiadas porque os tamanhos são diferentes.";
+    }
+    return done.length ? `Copiado de "${src.name}": ${done.join(", ")}. Confira e salve.${note}` : `Nada copiado.${note}`;
   }
 
   async function remove() {
@@ -694,13 +728,15 @@ export default function ProductForm({
 
       {step === 5 && (
         <Panel title="Detalhes" subtitle="Tudo aqui é opcional, mas ajuda a vender.">
+          <CopyFromProduct sources={library} onCopy={copyFrom} />
           <Fold title="Descrição" hint={info.description ? "Preenchida" : "2 a 3 linhas sobre a peça"}>
             <textarea aria-label="Descrição" className="input h-28 py-3" value={info.description} onChange={(e) => set("description", e.target.value)} placeholder="Blusa de malha com decote coração. Combina com jeans e saia." />
+            <DescriptionPicks sources={library} current={info.description} onPick={(t) => set("description", t)} />
           </Fold>
           <Fold title="Tecido e cuidados" hint={info.fabric || "Ex.: 95% poliamida"}>
             <div className="grid sm:grid-cols-2 gap-4">
-              <Field label="Tecido / composição"><input className="input" value={info.fabric} onChange={(e) => set("fabric", e.target.value)} placeholder="95% poliamida, 5% elastano" /></Field>
-              <Field label="Cuidados de lavagem"><input className="input" value={info.care} onChange={(e) => set("care", e.target.value)} placeholder="Lavar à mão em água fria" /></Field>
+              <SuggestInput label="Tecido / composição" value={info.fabric} onChange={(v) => set("fabric", v)} options={used.fabric} placeholder="95% poliamida, 5% elastano" />
+              <SuggestInput label="Cuidados de lavagem" value={info.care} onChange={(v) => set("care", v)} options={used.care} placeholder="Lavar à mão em água fria" />
             </div>
           </Fold>
           <Fold title="Tabela de medidas" hint="Busto, cintura, comprimento">
@@ -728,9 +764,8 @@ export default function ProductForm({
               </div>
             ) : <p className="text-sm text-muted">Escolha os tamanhos na etapa Estoque.</p>}
             <p className="text-xs text-muted">Medidas da peça esticada na mesa, em cm.</p>
-            <Field label="Informação da modelo" hint="Aparece na página do produto.">
-              <input className="input" value={info.model_info} onChange={(e) => set("model_info", e.target.value)} placeholder="A modelo tem 1,68 m e veste P" />
-            </Field>
+            <SuggestInput label="Informação da modelo" value={info.model_info} onChange={(v) => set("model_info", v)} options={used.model_info} placeholder="A modelo tem 1,68 m e veste P" />
+            <span className="text-xs text-muted -mt-2">Aparece na página do produto.</span>
           </Fold>
           <Fold title="Peso e embalagem" hint="Usado no frete">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -741,7 +776,7 @@ export default function ProductForm({
             </div>
           </Fold>
           <Fold title="Coleção" hint={info.collection || "Opcional"}>
-            <Field label="Coleção"><input className="input" value={info.collection} onChange={(e) => set("collection", e.target.value)} placeholder="Verão 2027" /></Field>
+            <SuggestInput label="Coleção" value={info.collection} onChange={(v) => set("collection", v)} options={used.collection} placeholder="Verão 2027" />
           </Fold>
           <div className="rounded-xl border border-line bg-white p-4 flex flex-col gap-3">
             <strong className="text-wine">Mostrar na loja</strong>
