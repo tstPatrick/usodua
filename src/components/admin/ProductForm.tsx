@@ -367,7 +367,8 @@ export default function ProductForm({
       setImages((imgs) => imgs.map((i) => (savedIds.has(i.key) ? { ...i, id: savedIds.get(i.key) } : i)));
       setRemoved([]);
       setMsg({ type: "ok", text: active ? "Produto salvo!" : "Rascunho salvo. Ele não aparece na loja até você publicar." });
-      if (!product) router.replace(`/admin/produtos/${id}?salvo=1`);
+      // produto novo: volta para um cadastro em branco, com o aviso de sucesso no topo
+      if (!product) { router.replace(`/admin/produtos/novo?salvo=${id}`); window.scrollTo({ top: 0 }); }
       else router.refresh();
     } catch (e) {
       const err = e as { message?: string; code?: string };
