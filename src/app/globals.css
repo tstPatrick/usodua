@@ -28,3 +28,28 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 @utility card { @apply rounded-2xl border border-[#f6e1e6] bg-white; }
 @utility container-dua { @apply mx-auto w-full max-w-[1280px] px-4 sm:px-8; }
 @utility h-serif { @apply font-serif font-medium text-wine; }
+
+/* Abertura do app instalado: logo completa com um brilho que passa */
+.dua-splash { display: none; }
+html.splash .dua-splash {
+  display: flex; position: fixed; inset: 0; z-index: 1000; align-items: center; justify-content: center;
+  background: var(--color-blush); animation: splash-out 2.3s ease both;
+}
+.dua-splash i {
+  width: min(56vw, 260px); aspect-ratio: 590 / 445;
+  -webkit-mask: url(/img/logo-dua.png) center / contain no-repeat; mask: url(/img/logo-dua.png) center / contain no-repeat;
+  background: linear-gradient(100deg, var(--color-rose) 0 38%, #fff 48%, var(--color-rose) 58% 100%);
+  background-size: 300% 100%; background-position: 100% 0;
+  animation: splash-shine 2.3s ease both;
+}
+@keyframes splash-out { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes splash-shine {
+  0% { opacity: 0; transform: scale(.92); background-position: 100% 0; }
+  18% { opacity: 1; transform: scale(1); background-position: 100% 0; }
+  72% { background-position: 0 0; }
+  100% { background-position: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.splash .dua-splash { animation-duration: .9s; }
+  .dua-splash i { animation: none; background: var(--color-rose); }
+}

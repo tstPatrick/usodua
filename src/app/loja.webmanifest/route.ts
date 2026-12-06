@@ -9,7 +9,7 @@ export function GET() {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#ffffff",
+    background_color: "#fce8ec",
     theme_color: "#5e1a33",
     lang: "pt-BR",
     icons: [

@@ -22,10 +22,17 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+const SPLASH_JS = `try{var d=document.documentElement,s=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;if(s&&!sessionStorage.getItem("dua-splash")){sessionStorage.setItem("dua-splash","1");d.classList.add("splash");setTimeout(function(){d.classList.remove("splash")},matchMedia("(prefers-reduced-motion: reduce)").matches?900:2300)}}catch(e){}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR">
-      <body className={`${jost.variable} ${cormorant.variable}`}>{children}</body>
+    <html lang="pt-BR" suppressHydrationWarning>
+      <body className={`${jost.variable} ${cormorant.variable}`}>
+        {/* Abertura do app (B): só quando aberto pelo ícone, uma vez por abertura */}
+        <script dangerouslySetInnerHTML={{ __html: SPLASH_JS }} />
+        <div className="dua-splash" aria-hidden="true"><i /></div>
+        {children}
+      </body>
     </html>
   );
 }
