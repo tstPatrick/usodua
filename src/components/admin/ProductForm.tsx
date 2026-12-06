@@ -65,6 +65,11 @@ export default function ProductForm({
   const [codeTouched, setCodeTouched] = useState(editing);
 
   const [colors, setColors] = useState<ColorRow[]>(initialColors);
+  /** Coloca a cor no topo da lista: ela vira a cor de destaque (foto da vitrine e cor que abre no produto). */
+  function featureColor(key: string) {
+    setColors((cs) => { const c = cs.find((x) => x.key === key); return c ? [c, ...cs.filter((x) => x.key !== key)] : cs; });
+    requestAnimationFrame(() => document.getElementById(`cor-${key}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  }
   const [sizes, setSizes] = useState<string[]>(() => {
     const s = new Set((product?.product_variants ?? []).map((v) => v.size));
     return SIZES.filter((x) => s.has(x)).concat([...s].filter((x) => !SIZES.includes(x)));
@@ -562,11 +567,13 @@ export default function ProductForm({
             </div>
           )}
 
-          {colors.map((c) => {
+          {colors.map((c, ci) => {
             const list = images.filter((i) => !i.auto && i.colorKey === c.key);
+            // a primeira cor da lista é a que aparece na vitrine (ordem das variações)
+            const featured = ci === 0 && colors.length > 1;
             const smallCount = list.filter((i) => i.width && i.height && Math.max(i.width, i.height) < MIN_GOOD_SIDE).length;
             return (
-              <section key={c.key} className="rounded-2xl border border-line bg-white p-4 flex flex-col gap-3" aria-label={`Cor ${c.name}`}>
+              <section key={c.key} id={`cor-${c.key}`} className={`rounded-2xl border bg-white p-4 flex flex-col gap-3 ${featured ? "border-[#c9a227] shadow-[0_0_0_2px_rgba(201,162,39,.25)]" : "border-line"}`} aria-label={`Cor ${c.name}`}>
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="w-11 h-11 rounded-xl border border-black/10 shrink-0" style={{ background: c.hex }} aria-hidden />
                   <label className="sr-only" htmlFor={`nome-${c.key}`}>Nome da cor</label>
@@ -575,7 +582,13 @@ export default function ProductForm({
                   <ColorPicker variant="button" part={part} hex={c.hex} name={c.name} label={`Ajustar o tom da cor ${c.name}`}
                     photos={[...list, ...images.filter((i) => i.colorKey !== c.key)].map((i) => i.url)}
                     onPick={(v) => setColors((cs) => cs.map((x) => (x.key === c.key ? { ...x, hex: v.hex, name: v.name || x.name } : x)))} />
-                  <span className="text-xs rounded-full bg-blush text-wine px-3 py-1">{list.length} foto{list.length === 1 ? "" : "s"}{list.length ? " · a 1ª é a capa" : ""}</span>
+                  <span className="text-xs rounded-full bg-blush text-wine px-3 py-1">{list.length} foto{list.length === 1 ? "" : "s"}{list.length ? (featured ? " · a 1ª é a capa da vitrine" : " · a 1ª é a capa") : ""}</span>
+                  {colors.length > 1 && (featured ? (
+                    <span className="inline-flex items-center gap-1 h-9 px-3 rounded-full text-sm font-semibold bg-[#fff4d6] text-[#8a5f00]">★ Destaque na vitrine</span>
+                  ) : (
+                    <button type="button" onClick={() => featureColor(c.key)} aria-label={`Destacar a cor ${c.name} na vitrine`}
+                      className="inline-flex items-center gap-1 h-9 px-3 rounded-full text-sm border border-[#ebc9d2] text-wine hover:border-[#c9a227] hover:bg-[#fff4d6]">☆ Destacar</button>
+                  ))}
                   <button type="button" onClick={() => removeColor(c.key)} className="ml-auto text-sm text-red-700 hover:underline">Remover cor</button>
                 </div>
                 <div className="flex flex-wrap gap-3">
