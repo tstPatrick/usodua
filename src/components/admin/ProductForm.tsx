@@ -10,7 +10,6 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { brl, makeSku, slugify } from "@/lib/format";
 import { MIN_GOOD_SIDE, prepareImage } from "@/lib/image";
-import { findSaved, type SavedColor } from "@/lib/admin/savedColors";
 import { BADGES, SIZES, type Badge, type Category, type ProductFull } from "@/lib/types";
 
 type ColorRow = { key: string; name: string; hex: string };
@@ -37,8 +36,8 @@ function suggestCode(name: string) {
 }
 
 export default function ProductForm({
-  product, categories, pixDiscount, installments = 6, library = [], codes = [], savedColors = [],
-}: { product?: ProductFull; categories: Category[]; pixDiscount: number; installments?: number; library?: DetailSource[]; codes?: string[]; savedColors?: SavedColor[] }) {
+  product, categories, pixDiscount, installments = 6, library = [], codes = [],
+}: { product?: ProductFull; categories: Category[]; pixDiscount: number; installments?: number; library?: DetailSource[]; codes?: string[] }) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const editing = !!product;
@@ -135,17 +134,12 @@ export default function ProductForm({
       const top = detected[img.url].main[0];
       if (!top) { assign.set(img.key, null); continue; }
       let c = [...colors, ...created].find((x) => same(x.name, top.name));
-      if (!c) {
-        // se a cor lida já está nas cores salvas, usa o nome e o tom salvos
-        const sv = findSaved(savedColors, top.name);
-        c = [...colors, ...created].find((x) => sv && same(x.name, sv.name));
-        if (!c) { c = { key: uid(), name: sv?.name ?? top.name, hex: sv?.hex ?? top.hex }; created.push(c); }
-      }
+      if (!c) { c = { key: uid(), name: top.name, hex: top.hex }; created.push(c); }
       assign.set(img.key, c.key);
     }
     if (created.length) setColors((cs) => [...cs, ...created]);
     setImages((imgs) => imgs.map((i) => (assign.has(i.key) ? { ...i, colorKey: assign.get(i.key)!, auto: false } : i)));
-  }, [detected, images, colors, savedColors]);
+  }, [detected, images, colors]);
 
   // aviso ao sair com fotos novas ainda não salvas
   const unsaved = images.some((i) => !i.id);
@@ -176,18 +170,8 @@ export default function ProductForm({
     const name = newColor.name.trim();
     if (!name) return;
     if (colors.some((c) => same(c.name, name))) return setMsg({ type: "err", text: "Essa cor já foi adicionada." });
-    // nome igual a uma cor salva e tom não escolhido: usa o tom salvo
-    const sv = findSaved(savedColors, name);
-    const hex = sv && newColor.hex === "#f2a7be" ? sv.hex : newColor.hex;
-    setColors((cs) => [...cs, { key: uid(), name: sv?.name ?? name, hex }]);
+    setColors((cs) => [...cs, { key: uid(), name, hex: newColor.hex }]);
     setNewColor({ name: "", hex: "#f2a7be" });
-    setMsg(null);
-  }
-  /** Toque numa cor salva: adiciona ao produto, ou tira se já estiver. */
-  function toggleSaved(sc: SavedColor) {
-    const c = colors.find((x) => same(x.name, sc.name));
-    if (c) return removeColor(c.key);
-    setColors((cs) => [...cs, { key: uid(), name: sc.name, hex: sc.hex }]);
     setMsg(null);
   }
   function removeColor(key: string) {
@@ -246,10 +230,7 @@ export default function ProductForm({
   /** Move a foto para a cor com esse nome (cria a cor se não existir). */
   function moveToNamed(key: string, name: string, hex: string) {
     let c = colors.find((x) => same(x.name, name));
-    if (!c) {
-      const sv = findSaved(savedColors, name);
-      c = { key: uid(), name: sv?.name ?? name, hex: sv?.hex ?? hex }; const nc = c; setColors((cs) => [...cs, nc]);
-    }
+    if (!c) { c = { key: uid(), name, hex }; const nc = c; setColors((cs) => [...cs, nc]); }
     setImageColor(key, c.key);
   }
   function removeImage(key: string) {
@@ -586,10 +567,6 @@ export default function ProductForm({
             </div>
           )}
 
-          {savedColors.length > 0 && (
-            <SavedColorChips list={savedColors} isOn={(n) => colors.some((c) => same(c.name, n))} onToggle={toggleSaved} />
-          )}
-
           {colors.map((c, ci) => {
             const list = images.filter((i) => !i.auto && i.colorKey === c.key);
             // a primeira cor da lista é a que aparece na vitrine (ordem das variações)
@@ -642,7 +619,7 @@ export default function ProductForm({
           )}
 
           <div className="rounded-2xl border border-dashed border-rose-light p-4 flex flex-wrap items-end gap-2">
-            <div className="w-full text-sm text-muted">{savedColors.length ? "Cor nova, que ainda não está na lista acima?" : colors.length ? "Faltou uma cor sem foto?" : "Ainda sem fotos? Você pode adicionar a cor à mão."}</div>
+            <div className="w-full text-sm text-muted">{colors.length ? "Faltou uma cor sem foto?" : "Ainda sem fotos? Você pode adicionar a cor à mão."}</div>
             <div>
               <label htmlFor="color-name" className="text-xs text-muted">Nome da cor</label>
               <input id="color-name" className="input w-48" value={newColor.name} placeholder="Off White"
@@ -895,39 +872,5 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
       {children}
       {hint && <span className="block text-xs text-muted mt-1">{hint}</span>}
     </label>
-  );
-}
-
-const SHOW_FIRST = 10;
-
-/** "Suas cores": as cores já usadas na loja, mais usadas primeiro. Um toque adiciona ou tira do produto. */
-function SavedColorChips({ list, isOn, onToggle }: { list: SavedColor[]; isOn: (name: string) => boolean; onToggle: (c: SavedColor) => void }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? list : list.slice(0, SHOW_FIRST);
-  return (
-    <section className="rounded-2xl border border-line bg-white p-4 flex flex-col gap-3" aria-labelledby="suas-cores">
-      <div>
-        <strong id="suas-cores" className="text-wine">Suas cores</strong>
-        <p className="text-xs text-muted">Toque para adicionar a cor a este produto, com o nome e o tom de sempre. Toque de novo para tirar.</p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {shown.map((c) => {
-          const on = isOn(c.name);
-          return (
-            <button key={c.name} type="button" onClick={() => onToggle(c)} aria-pressed={on}
-              className={`inline-flex items-center gap-2 h-10 pl-1.5 pr-3.5 rounded-full border text-sm ${on ? "bg-wine border-wine text-white" : "bg-white border-[#ebc9d2] text-wine hover:border-rose"}`}>
-              <span className="w-6 h-6 rounded-full ring-1 ring-inset ring-black/15" style={{ background: c.hex }} aria-hidden />
-              {c.name}
-              {on && <span aria-hidden>✓</span>}
-            </button>
-          );
-        })}
-      </div>
-      {list.length > SHOW_FIRST && (
-        <button type="button" className="self-start text-sm font-semibold text-rose-dark hover:underline" onClick={() => setAll((v) => !v)}>
-          {all ? "Mostrar só as mais usadas" : `Ver todas as ${list.length} cores`}
-        </button>
-      )}
-    </section>
   );
 }
