@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { resizeImage } from "@/lib/image";
 import type { Settings } from "@/lib/types";
+import DistanceShipping from "@/components/admin/DistanceShipping";
 
 export default function ConfigPage() {
   const supabase = createClient();
@@ -12,7 +13,7 @@ export default function ConfigPage() {
 
   useEffect(() => { createClient().from("store_settings").select("*").single().then(({ data }) => setS(data)); }, []);
   if (!s) return <p className="text-muted">Carregando…</p>;
-  const set = (k: keyof Settings, v: string | number | null) => setS({ ...s, [k]: v });
+  const set = (k: keyof Settings, v: string | number | boolean | null) => setS({ ...s, [k]: v });
 
   async function uploadHero(file?: File) {
     if (!file) return;
@@ -29,9 +30,15 @@ export default function ConfigPage() {
     setSaving(true);
     if (!String(s!.delivery_days ?? "").trim()) { setSaving(false); return setMsg("Informe o prazo de entrega."); }
     if (!s!.label_title?.trim() || !s!.label_message?.trim()) { setSaving(false); return setMsg("Preencha o título e o texto da etiqueta."); }
+    const dec = (v: unknown) => Number(String(v ?? "").replace(",", "."));
+    const shipMax = s!.ship_max === null || String(s!.ship_max).trim() === "" ? null : dec(s!.ship_max);
+    if ([s!.ship_base, s!.ship_per_km, s!.ship_min].some((v) => !(dec(v) >= 0)) || (shipMax !== null && !(shipMax >= 0))) {
+      setSaving(false); return setMsg("Confira os valores do frete por distância.");
+    }
     const { error } = await supabase.from("store_settings").update({
       ...s, pix_discount: Number(s!.pix_discount), free_shipping_min: Number(s!.free_shipping_min),
       flat_shipping: Number(s!.flat_shipping), max_installments: Number(s!.max_installments),
+      ship_base: dec(s!.ship_base), ship_per_km: dec(s!.ship_per_km), ship_min: dec(s!.ship_min), ship_max: shipMax,
     }).eq("id", 1);
     setSaving(false);
     setMsg(error ? `Erro: ${error.message}` : "Configurações salvas.");
@@ -46,10 +53,11 @@ export default function ConfigPage() {
         <label><span className="label">Parcelas sem juros (máx.)</span><input className="input" inputMode="numeric" value={s.max_installments} onChange={(e) => set("max_installments", e.target.value)} /></label>
         <label><span className="label">Frete grátis a partir de (R$)</span><input className="input" inputMode="decimal" value={s.free_shipping_min} onChange={(e) => set("free_shipping_min", e.target.value)} /></label>
         <label><span className="label">Frete fixo (R$)</span><input className="input" inputMode="decimal" value={s.flat_shipping} onChange={(e) => set("flat_shipping", e.target.value)} />
-          <span className="text-xs text-muted">Usado quando o cálculo automático (Melhor Envio) não está ligado.</span></label>
+          <span className="text-xs text-muted">Usado quando o frete por distância está desligado ou não consegue localizar o CEP.</span></label>
         <label className="sm:col-span-2"><span className="label">Prazo de entrega</span><input className="input" maxLength={60} value={s.delivery_days ?? ""} onChange={(e) => set("delivery_days", e.target.value)} placeholder="1 a 3 dias úteis" />
           <span className="text-xs text-muted">Aparece no cálculo de frete e no checkout. Ex.: “1 a 3 dias úteis” ou “entrega no mesmo dia”.</span></label>
       </section>
+      <DistanceShipping s={s} set={set} />
       <section className="card p-5 flex flex-col gap-4">
         <h2 className="font-semibold text-wine">Página inicial</h2>
         <label><span className="label">Faixa de avisos (topo)</span><input className="input" value={s.announcement} onChange={(e) => set("announcement", e.target.value)} /></label>
