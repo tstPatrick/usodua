@@ -1,0 +1,2 @@
+visa, mastercard, amex, elo e hipercard: pacote "payment-icons" 1.2.1 (https://github.com/muffinresearch/payment-icons), licença MPL-2.0, arquivos sem alteração.
+pix: símbolo do pacote "simple-icons" (CC0-1.0).
