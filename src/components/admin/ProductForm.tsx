@@ -55,7 +55,7 @@ export default function ProductForm({
   const [info, setInfo] = useState({
     code: product?.code ?? "", name: product?.name ?? "", category_id: product?.category_id ?? "",
     collection: product?.collection ?? "", description: product?.description ?? "", fabric: product?.fabric ?? "",
-    care: product?.care ?? "", price: str(product?.price), promo_price: str(product?.promo_price),
+    care: product?.care ?? "", price: str(product?.price), promo_price: str(product?.promo_price), pix_price: str(product?.pix_price),
     badge: (product?.badge ?? "") as Badge | "", weight_g: str(product?.weight_g), length_cm: str(product?.length_cm),
     width_cm: str(product?.width_cm), height_cm: str(product?.height_cm), model_info: product?.model_info ?? "",
     featured: product?.featured ?? false, active: product?.active ?? true,
@@ -101,6 +101,10 @@ export default function ProductForm({
   const price = num(info.price) ?? 0;
   const promo = num(info.promo_price);
   const finalP = promo ?? price;
+  const pixOwn = num(info.pix_price);
+  const pixAuto = Math.round(finalP * (1 - pixDiscount) * 100) / 100;
+  const pixP = pixOwn !== null ? Math.min(pixOwn, finalP) : pixAuto;
+  const pixSave = finalP > 0 ? finalP - pixP : 0;
   const sku = (c: ColorRow, s: string) => makeSku(info.code || "COD", c.name, s);
 
   // ---------- tipo de peça (para a cor ser lida da peça certa) ----------
@@ -237,7 +241,9 @@ export default function ProductForm({
       if (!info.name.trim()) return "Escreva o nome do produto.";
       if (!info.code.trim()) return "Preencha o código do produto.";
       if (!(price > 0)) return "Informe o preço.";
-      if (promo !== null && promo >= price) return "O preço promocional deve ser menor que o preço normal.";
+      if (promo !== null && promo >= price) return "O preço promocional deve ser menor que o preço no cartão.";
+      if (pixOwn !== null && !(pixOwn > 0)) return "O preço no Pix precisa ser maior que zero (ou deixe vazio).";
+      if (pixOwn !== null && pixOwn > finalP) return `O preço no Pix não pode ser maior que o preço no cartão (${brl(finalP)}).`;
     }
     return null;
   }
@@ -265,7 +271,7 @@ export default function ProductForm({
       const payload = {
         code, name: info.name.trim(), category_id: info.category_id || null, collection: info.collection || null,
         description: info.description || null, fabric: info.fabric || null, care: info.care || null,
-        price, promo_price: promo, badge: info.badge || null, weight_g: num(info.weight_g),
+        price, promo_price: promo, pix_price: pixOwn, badge: info.badge || null, weight_g: num(info.weight_g),
         length_cm: num(info.length_cm), width_cm: num(info.width_cm), height_cm: num(info.height_cm),
         model_info: info.model_info || null, featured: info.featured, active,
       };
@@ -642,9 +648,16 @@ export default function ProductForm({
                 <input className="input uppercase" value={info.code} onChange={(e) => { setCodeTouched(true); set("code", e.target.value.toUpperCase().replace(/\s/g, "-")); }} />
               </Field>
               <div className="grid sm:grid-cols-2 gap-4">
-                <Field label="Preço (R$)"><input className="input" inputMode="decimal" value={info.price} onChange={(e) => set("price", e.target.value)} placeholder="89,90" /></Field>
-                <Field label="Preço promocional (R$)" hint="Opcional. Deixe vazio se não estiver em promoção."><input className="input" inputMode="decimal" value={info.promo_price} onChange={(e) => set("promo_price", e.target.value)} /></Field>
+                <Field label="Preço no cartão de crédito (R$)" hint={finalP > 0 ? `Em até ${installments}x de ${brl(finalP / installments)} sem juros.` : `Parcelado em até ${installments}x sem juros.`}>
+                  <input className="input" inputMode="decimal" value={info.price} onChange={(e) => set("price", e.target.value)} placeholder="89,90" />
+                </Field>
+                <Field label="Preço no Pix (R$)" hint={pixOwn === null ? (pixDiscount > 0 ? `Vazio: ${Math.round(pixDiscount * 100)}% de desconto (${finalP > 0 ? brl(pixAuto) : "automático"}).` : "Vazio: mesmo preço do cartão.") : pixSave > 0 ? `Cliente economiza ${brl(pixSave)} no Pix (${Math.round((pixSave / finalP) * 100)}%).` : "Igual ao preço do cartão."}>
+                  <input className="input" inputMode="decimal" value={info.pix_price} onChange={(e) => set("pix_price", e.target.value)} placeholder={finalP > 0 ? String(pixAuto.toFixed(2)).replace(".", ",") : "84,90"} />
+                </Field>
               </div>
+              <Field label="Preço promocional no cartão (R$)" hint="Opcional. Deixe vazio se não estiver em promoção. Com promoção, o Pix nunca fica mais caro que ela.">
+                <input className="input sm:max-w-[calc(50%-0.5rem)]" inputMode="decimal" value={info.promo_price} onChange={(e) => set("promo_price", e.target.value)} />
+              </Field>
               <div role="group" aria-labelledby="selo-label">
                 <span id="selo-label" className="label">Selo na vitrine</span>
                 <div className="flex flex-wrap gap-2">
@@ -668,8 +681,8 @@ export default function ProductForm({
                   <span className="text-[15px] text-ink">{info.name || "Nome do produto"}</span>
                   {finalP > 0 ? (
                     <>
-                      <span><strong className="text-lg text-wine">{brl(finalP * (1 - pixDiscount))}</strong> <span className="text-xs text-muted">no Pix</span></span>
-                      <span className="text-xs text-muted">{promo ? <s className="mr-1">{brl(price)}</s> : null}ou {installments}x de {brl(finalP / installments)}</span>
+                      <span><strong className="text-lg text-wine">{brl(pixP)}</strong> <span className="text-xs text-muted">no Pix</span></span>
+                      <span className="text-xs text-muted">{promo ? <s className="mr-1">{brl(price)}</s> : null}ou {brl(finalP)} em {installments}x de {brl(finalP / installments)}</span>
                     </>
                   ) : <span className="text-xs text-muted">Digite o preço</span>}
                 </div>

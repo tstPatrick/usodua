@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { useCart } from "./CartProvider";
 import ShippingCalc from "./ShippingCalc";
 import { BagIcon } from "./Icons";
-import { brl, finalPrice } from "@/lib/format";
+import { brl, finalPrice, pixPrice } from "@/lib/format";
 import { BADGES, type ProductFull } from "@/lib/types";
 
 export default function ProductBuy({ p, pixDiscount, installments }: { p: ProductFull; pixDiscount: number; installments: number }) {
@@ -34,6 +34,8 @@ export default function ProductBuy({ p, pixDiscount, installments }: { p: Produc
   }, [p, color]);
   const img = imgs[Math.min(imgIdx, imgs.length - 1)];
   const price = finalPrice(p);
+  const pix = pixPrice(p, pixDiscount);
+  const pixPct = price > 0 ? Math.round((1 - pix / price) * 100) : 0;
 
   function add() {
     setErr("");
@@ -41,7 +43,7 @@ export default function ProductBuy({ p, pixDiscount, installments }: { p: Produc
     if (variant.stock < 1) return setErr("Este tamanho está esgotado.");
     cart.add({
       variant_id: variant.id, product_id: p.id, slug: p.slug, name: p.name, color: variant.color, size: variant.size,
-      price, image: imgs[0]?.url ?? null, quantity: qty, max: variant.stock,
+      price, pix_price: pix, image: imgs[0]?.url ?? null, quantity: qty, max: variant.stock,
     });
     setAdded(true);
   }
@@ -72,8 +74,8 @@ export default function ProductBuy({ p, pixDiscount, installments }: { p: Produc
         </div>
         <div>
           <div className="flex items-baseline gap-3 flex-wrap">
-            <span className="text-3xl font-semibold text-wine">{brl(price * (1 - pixDiscount))}</span>
-            <span className="text-sm text-muted">no Pix ({Math.round(pixDiscount * 100)}% off)</span>
+            <span className="text-3xl font-semibold text-wine">{brl(pix)}</span>
+            <span className="text-sm text-muted">no Pix{pixPct > 0 ? ` (${pixPct}% off)` : ""}</span>
           </div>
           <p className="text-sm text-muted mt-1">
             {p.promo_price ? <s className="mr-2">{brl(p.price)}</s> : null}

@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { brl, finalPrice } from "@/lib/format";
+import { brl, finalPrice, pixPrice } from "@/lib/format";
 import { colorsOf, coverImage, inStock } from "@/lib/catalog";
 import { BADGES, type ProductFull } from "@/lib/types";
 
@@ -25,7 +25,7 @@ export default function ProductCard({ p, pixDiscount, installments }: { p: Produ
           </div>
           <h3 className="text-[15px] leading-snug text-ink">{p.name}</h3>
           <div className="flex items-baseline gap-2 flex-wrap mt-auto">
-            <span className="text-lg sm:text-xl font-semibold text-wine">{brl(price * (1 - pixDiscount))}</span>
+            <span className="text-lg sm:text-xl font-semibold text-wine">{brl(pixPrice(p, pixDiscount))}</span>
             <span className="text-xs text-muted">no Pix</span>
           </div>
           <span className="text-xs text-muted">

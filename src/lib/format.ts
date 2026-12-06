@@ -16,4 +16,11 @@ export function makeSku(code: string, color: string, size: string) {
 export const finalPrice = (p: { price: number; promo_price: number | null }) =>
   Number(p.promo_price ?? p.price);
 
+/** Preço no Pix: o preço próprio do produto (se houver) ou o preço do cartão com o desconto Pix geral. */
+export function pixPrice(p: { price: number; promo_price: number | null; pix_price?: number | null }, pixDiscount: number) {
+  const credit = finalPrice(p);
+  if (p.pix_price != null) return Math.min(Number(p.pix_price), credit);
+  return Math.round(credit * (1 - pixDiscount) * 100) / 100;
+}
+
 export const onlyDigits = (s: string) => s.replace(/\D/g, "");

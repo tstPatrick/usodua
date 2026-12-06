@@ -15,7 +15,7 @@ export type Badge = "novo" | "mais_vendido" | "promocao" | "ultimas";
 
 export type Product = {
   id: string; code: string; slug: string; name: string; category_id: string | null; collection: string | null;
-  description: string | null; fabric: string | null; care: string | null; price: number; promo_price: number | null;
+  description: string | null; fabric: string | null; care: string | null; price: number; promo_price: number | null; pix_price: number | null;
   badge: Badge | null; weight_g: number | null; length_cm: number | null; width_cm: number | null; height_cm: number | null;
   model_info: string | null; featured: boolean; active: boolean; created_at: string;
 };
