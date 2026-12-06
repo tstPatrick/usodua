@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Jost } from "next/font/google";
 import "./globals.css";
 
@@ -10,7 +10,16 @@ const cormorant = Cormorant_Garamond({
 export const metadata: Metadata = {
   title: { default: "DUA — Moda feminina", template: "%s · DUA" },
   description: "Peças atemporais, versáteis e cheias de estilo. Compre online com Pix ou cartão em até 6x. Entrega em Salvador e região metropolitana.",
-  icons: { icon: "/img/logo-mark.png" },
+  applicationName: "DUA",
+  manifest: "/loja.webmanifest",
+  appleWebApp: { capable: true, title: "DUA", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#5e1a33",
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

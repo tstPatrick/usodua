@@ -34,7 +34,10 @@ export type Settings = {
   whatsapp: string | null; instagram: string | null; contact_email: string | null;
   label_title: string; label_message: string; label_format: LabelFormat;
   exchange_deadline: string; exchange_policy: string; exchange_cards: { value: string; text: string }[];
+  hero_images: HeroImage[];
 };
+
+export type HeroImage = { url: string; path: string | null };
 
 export type LabelFormat = "termica" | "a4";
 
