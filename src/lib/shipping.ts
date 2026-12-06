@@ -1,7 +1,8 @@
 import "server-only";
-import { createPublicClient } from "@/lib/supabase/server";
+import { createPublicClient, serverSecret } from "@/lib/supabase/server";
+import { distancePrice, geocodeCep, roadKm } from "@/lib/geo";
 
-export type Quote = { id: string; name: string; price: number; days: string };
+export type Quote = { id: string; name: string; price: number; days: string; km?: number };
 
 /** Área de entrega: Salvador e os municípios da Região Metropolitana de Salvador (BA). */
 export const DELIVERY_AREA_TEXT = "Salvador e região metropolitana";
@@ -57,13 +58,22 @@ export async function quoteShipping(cep: string, items: Item[], discount = 0): P
   if (!/^\d{8}$/.test(cep)) throw new ShippingError("CEP inválido");
   await checkDeliveryArea(cep);
   const lines = await loadCartLines(items);
-  const { data: s } = await createPublicClient().from("store_settings").select("free_shipping_min, flat_shipping, delivery_days").single();
+  const { data: s } = await createPublicClient().from("store_settings").select("free_shipping_min, flat_shipping, delivery_days, ship_distance, ship_base, ship_per_km, ship_min, ship_max").single();
   // Prazo definido pela loja em Configurações
   const days = s?.delivery_days?.trim() || DEFAULT_DAYS;
   const subtotal = lines.reduce((t, l) => t + l.unit * l.qty, 0);
 
   if (lines.length && subtotal - discount >= Number(s!.free_shipping_min)) {
     return [{ id: "gratis", name: "Frete grátis", price: 0, days }];
+  }
+
+  // Frete por distância a partir do ponto de saída (Configurações)
+  if (s?.ship_distance && lines.length) {
+    const q = await distanceQuote(cep, days, {
+      base: Number(s.ship_base), perKm: Number(s.ship_per_km), min: Number(s.ship_min), max: s.ship_max == null ? null : Number(s.ship_max),
+    });
+    if (q) return [q];
+    // se não conseguir localizar o CEP, cai no frete fixo
   }
 
   const token = process.env.MELHOR_ENVIO_TOKEN;
@@ -93,4 +103,15 @@ export async function quoteShipping(cep: string, items: Item[], discount = 0): P
     }
   }
   return [{ id: "padrao", name: `Entrega em ${DELIVERY_AREA_TEXT}`, price: Number(s!.flat_shipping), days }];
+}
+
+async function distanceQuote(cep: string, days: string, rule: Parameters<typeof distancePrice>[1]): Promise<Quote | null> {
+  const { data } = await createPublicClient().rpc("get_shipping_origin", { p_secret: serverSecret() });
+  const origin = (data as { lat: number; lng: number }[] | null)?.[0];
+  if (!origin) return null;
+  const dest = await geocodeCep(cep);
+  if (!dest) return null;
+  const km = roadKm(origin, dest);
+  const shown = Math.max(1, Math.round(km));
+  return { id: "distancia", name: `Entrega por motoboy (${shown} km)`, price: distancePrice(km, rule), days, km: shown };
 }
