@@ -176,7 +176,7 @@ export default function CheckoutForm({ pixDiscount, installments }: { pixDiscoun
           <LockIcon className="w-5 h-5" />
           {sending ? "Processando..." : method === "pix" ? "Gerar Pix" : "Pagar com cartão"}
         </button>
-        <p className="text-xs text-center text-muted">Ao finalizar, você concorda com a política de trocas da loja.</p>
+        <p className="text-xs text-center text-muted">Ao finalizar, você concorda com a <a href="/trocas" target="_blank" className="underline hover:text-rose">política de trocas</a> da loja.</p>
       </aside>
     </form>
   );

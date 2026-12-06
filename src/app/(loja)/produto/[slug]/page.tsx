@@ -21,7 +21,7 @@ export default async function ProdutoPage({ params }: Props) {
 
   return (
     <div className="container-dua py-6 sm:py-10">
-      <ProductBuy p={p} pixDiscount={Number(s.pix_discount)} installments={s.max_installments} />
+      <ProductBuy p={p} pixDiscount={Number(s.pix_discount)} installments={s.max_installments} exchangeDeadline={s.exchange_deadline} />
       {related.length > 0 && (
         <section className="mt-16">
           <h2 className="h-serif text-3xl mb-6">Você também vai amar</h2>

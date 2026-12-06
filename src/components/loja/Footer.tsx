@@ -9,7 +9,7 @@ export function Benefits({ s }: { s: Settings }) {
     { icon: <ShieldIcon />, t: "Compra 100% segura", d: "Seus dados protegidos" },
     { icon: <TruckIcon />, t: "Entrega em Salvador e região", d: `Grátis acima de ${brl(s.free_shipping_min)}` },
     { icon: <CardIcon />, t: `Parcele em até ${s.max_installments}x`, d: "Sem juros no cartão" },
-    { icon: <SwapIcon />, t: "Troca fácil", d: "Até 7 dias após o recebimento" },
+    { icon: <SwapIcon />, t: "Troca fácil", d: `Até ${s.exchange_deadline || "7 dias úteis"} após o recebimento` },
   ];
   return (
     <section aria-label="Vantagens" className="container-dua grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 py-12">
@@ -41,7 +41,8 @@ export default function Footer({ categories, s }: { categories: Category[]; s: S
           {s.whatsapp && <a href={`https://wa.me/55${s.whatsapp.replace(/\D/g, "")}`} target="_blank" className="text-wine hover:text-rose">WhatsApp</a>}
           {s.instagram && <a href={`https://instagram.com/${s.instagram.replace("@", "")}`} target="_blank" className="text-wine hover:text-rose">Instagram {s.instagram}</a>}
           {s.contact_email && <a href={`mailto:${s.contact_email}`} className="text-wine hover:text-rose">{s.contact_email}</a>}
-          <span className="text-muted">Trocas em até 7 dias</span>
+          <Link href="/trocas" className="text-wine hover:text-rose">Trocas e devoluções</Link>
+          <span className="text-muted">Trocas em até {s.exchange_deadline || "7 dias úteis"}</span>
         </div>
         <div className="flex flex-col gap-3 text-sm max-w-xs">
           <strong className="text-xs tracking-[0.18em] text-rose-dark">PAGAMENTO</strong>

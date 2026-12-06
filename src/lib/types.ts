@@ -33,6 +33,7 @@ export type Settings = {
   announcement: string; hero_kicker: string; hero_title: string; hero_text: string; hero_image_url: string | null;
   whatsapp: string | null; instagram: string | null; contact_email: string | null;
   label_title: string; label_message: string; label_format: LabelFormat;
+  exchange_deadline: string; exchange_policy: string;
 };
 
 export type LabelFormat = "termica" | "a4";
