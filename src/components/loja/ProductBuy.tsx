@@ -86,7 +86,7 @@ export default function ProductBuy({ p, pixDiscount, installments, exchangeDeadl
           </div>
           <p className="text-sm text-muted mt-1">
             {p.promo_price ? <s className="mr-2">{brl(p.price)}</s> : null}
-            {brl(price)} em até {installments}x de {brl(price / installments)} sem juros
+            {brl(price)} em até {installments}x no cartão
           </p>
         </div>
 

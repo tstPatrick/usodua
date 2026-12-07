@@ -1,7 +1,8 @@
 "use server";
 import { createPublicClient, serverSecret } from "@/lib/supabase/server";
 import { quoteShipping, loadCartLines, ShippingError, checkDeliveryArea } from "@/lib/shipping";
-import { createPixPayment, createPreference, mpEnabled } from "@/lib/mercadopago";
+import { cardRejectMessage, createCardPayment, createPixPayment, mpEnabled, type CardInput } from "@/lib/mercadopago";
+import { notifySale } from "@/lib/notify";
 import { validCpf, validEmail } from "@/lib/validate";
 
 export type CheckoutInput = {
@@ -9,11 +10,13 @@ export type CheckoutInput = {
   cep: string; street: string; street_number: string; complement: string; district: string; city: string; state: string;
   payment_method: "pix" | "cartao"; shipping_id: string; coupon_code: string;
   items: { variant_id: string; quantity: number }[];
+  card?: CardInput;
 };
+export type CheckoutResult = { redirect?: string; error?: string; challenge?: { url: string; creq: string } };
 
 const digits = (s: string) => (s ?? "").replace(/\D/g, "");
 
-export async function placeOrder(input: CheckoutInput): Promise<{ redirect?: string; error?: string }> {
+export async function placeOrder(input: CheckoutInput): Promise<CheckoutResult> {
   try {
     const name = input.customer_name?.trim() ?? "";
     if (name.split(/\s+/).length < 2) return { error: "Informe seu nome completo." };
@@ -28,6 +31,10 @@ export async function placeOrder(input: CheckoutInput): Promise<{ redirect?: str
     if (!["pix", "cartao"].includes(input.payment_method)) return { error: "Escolha a forma de pagamento." };
     const items = (input.items ?? []).slice(0, 50).map((i) => ({ variant_id: String(i.variant_id), quantity: Math.max(1, Math.min(20, Math.floor(Number(i.quantity)) || 1)) }));
     if (!items.length) return { error: "Sua sacola está vazia." };
+    const card = input.card;
+    if (input.payment_method === "cartao" && mpEnabled() && (!card?.token || !card.payment_method_id || !(card.installments >= 1))) {
+      return { error: "Preencha os dados do cartão." };
+    }
 
     const db = createPublicClient();
     const lines = await loadCartLines(items);
@@ -70,10 +77,36 @@ export async function placeOrder(input: CheckoutInput): Promise<{ redirect?: str
       await db.rpc("set_order_payment", { p_secret: serverSecret(), p_order_id: o.id, p_data: pix });
       return { redirect: orderUrl };
     }
-    const { data: s } = await db.from("store_settings").select("max_installments").single();
-    const pref = await createPreference(o, s?.max_installments ?? 6);
-    await db.rpc("set_order_payment", { p_secret: serverSecret(), p_order_id: o.id, p_data: { mp_preference_id: pref.id } });
-    return { redirect: pref.init_point };
+    // Cartão digitado no site
+    const { data: st } = await db.from("store_settings").select("max_installments").single();
+    if (card!.installments > (st?.max_installments ?? 6)) {
+      await db.rpc("discard_unpaid_order", { p_secret: serverSecret(), p_order_id: o.id });
+      return { error: "Escolha um número de parcelas válido." };
+    }
+    let pay;
+    try {
+      pay = await createCardPayment(o, card!);
+    } catch (e) {
+      console.error("cartao", e);
+      await db.rpc("discard_unpaid_order", { p_secret: serverSecret(), p_order_id: o.id });
+      return { error: "Não foi possível processar o cartão. Confira os dados e tente de novo." };
+    }
+    if (pay.status === "approved") {
+      await db.rpc("apply_payment_status", { p_secret: serverSecret(), p_order_id: o.id, p_mp_status: "approved", p_payment_id: String(pay.id) });
+      await notifySale(o.id);
+      return { redirect: orderUrl };
+    }
+    if (pay.status === "pending" || pay.status === "in_process") {
+      await db.rpc("set_order_payment", { p_secret: serverSecret(), p_order_id: o.id, p_data: { mp_payment_id: String(pay.id), mp_status: pay.status } });
+      const t = pay.three_ds_info;
+      if (pay.status_detail === "pending_challenge" && t?.external_resource_url && t.creq) {
+        return { redirect: orderUrl, challenge: { url: t.external_resource_url, creq: t.creq } };
+      }
+      return { redirect: orderUrl };
+    }
+    // Recusado na hora: descarta o pedido e a cliente tenta de novo, com outro cartão ou com Pix
+    await db.rpc("discard_unpaid_order", { p_secret: serverSecret(), p_order_id: o.id });
+    return { error: cardRejectMessage(pay.status_detail) };
   } catch (e) {
     if (e instanceof ShippingError) return { error: e.message };
     console.error("checkout", e);

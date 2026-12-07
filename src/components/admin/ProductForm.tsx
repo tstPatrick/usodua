@@ -767,7 +767,7 @@ export default function ProductForm({
                 </p>
               )}
               <div className="grid sm:grid-cols-2 gap-4">
-                <Field label="Preço no cartão de crédito (R$)" hint={finalP > 0 ? `Em até ${installments}x de ${brl(finalP / installments)} sem juros.` : `Parcelado em até ${installments}x sem juros.`}>
+                <Field label="Preço no cartão de crédito (R$)" hint={`Parcelado em até ${installments}x no cartão. Os juros das parcelas, quando houver, são do Mercado Pago e aparecem para a cliente na hora de pagar.`}>
                   <input className="input" inputMode="decimal" value={info.price} onChange={(e) => set("price", e.target.value)} placeholder="89,90" />
                 </Field>
                 <Field label="Preço no Pix (R$)" hint={pixOwn === null ? (pixDiscount > 0 ? `Vazio: ${Math.round(pixDiscount * 100)}% de desconto (${finalP > 0 ? brl(pixAuto) : "automático"}).` : "Vazio: mesmo preço do cartão.") : pixSave > 0 ? `Cliente economiza ${brl(pixSave)} no Pix (${Math.round((pixSave / finalP) * 100)}%).` : "Igual ao preço do cartão."}>

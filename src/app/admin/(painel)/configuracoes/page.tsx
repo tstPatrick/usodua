@@ -56,7 +56,7 @@ export default function ConfigPage() {
       <section className="card p-5 grid sm:grid-cols-2 gap-4">
         <h2 className="sm:col-span-2 font-semibold text-wine">Vendas e frete</h2>
         <label><span className="label">Desconto no Pix (%)</span><input className="input" inputMode="decimal" value={Math.round(Number(s.pix_discount) * 1000) / 10} onChange={(e) => set("pix_discount", Number(e.target.value.replace(",", ".")) / 100)} /></label>
-        <label><span className="label">Parcelas sem juros (máx.)</span><input className="input" inputMode="numeric" value={s.max_installments} onChange={(e) => set("max_installments", e.target.value)} /></label>
+        <label><span className="label">Parcelas no cartão (máx.)</span><input className="input" inputMode="numeric" value={s.max_installments} onChange={(e) => set("max_installments", e.target.value)} /></label>
         <label><span className="label">Frete grátis a partir de (R$)</span><input className="input" inputMode="decimal" value={s.free_shipping_min} onChange={(e) => set("free_shipping_min", e.target.value)} /></label>
         <label><span className="label">Frete fixo (R$)</span><input className="input" inputMode="decimal" value={s.flat_shipping} onChange={(e) => set("flat_shipping", e.target.value)} />
           <span className="text-xs text-muted">Usado quando o frete por distância está desligado ou não consegue localizar o CEP.</span></label>
