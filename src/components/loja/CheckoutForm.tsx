@@ -1,13 +1,15 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCart } from "./CartProvider";
 import { fetchQuotes, type Quote } from "./ShippingCalc";
 import { LockIcon } from "./Icons";
 import { brl, onlyDigits } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import { placeOrder, type CheckoutInput } from "@/app/(loja)/checkout/actions";
+import CardFields, { type CardFieldsHandle } from "./CardFields";
+import BankChallenge from "./BankChallenge";
 
 type Method = "pix" | "cartao";
 
@@ -15,7 +17,7 @@ const maskCpf = (v: string) => onlyDigits(v).slice(0, 11).replace(/(\d{3})(\d)/,
 const maskPhone = (v: string) => onlyDigits(v).slice(0, 11).replace(/^(\d{2})(\d)/, "($1) $2").replace(/(\d{5})(\d{1,4})$/, "$1-$2");
 const maskCep = (v: string) => onlyDigits(v).slice(0, 8).replace(/^(\d{5})(\d)/, "$1-$2");
 
-export default function CheckoutForm({ pixDiscount, installments }: { pixDiscount: number; installments: number }) {
+export default function CheckoutForm({ pixDiscount, installments, mpPublicKey }: { pixDiscount: number; installments: number; mpPublicKey: string | null }) {
   const cart = useCart();
   const [f, setF] = useState({ customer_name: "", customer_email: "", customer_phone: "", customer_cpf: "", cep: "", street: "", street_number: "", complement: "", district: "", city: "", state: "" });
   const [method, setMethod] = useState<Method>("pix");
@@ -27,6 +29,8 @@ export default function CheckoutForm({ pixDiscount, installments }: { pixDiscoun
   const [couponMsg, setCouponMsg] = useState("");
   const [err, setErr] = useState("");
   const [sending, setSending] = useState(false);
+  const cardRef = useRef<CardFieldsHandle>(null);
+  const [challenge, setChallenge] = useState<{ url: string; creq: string; next: string } | null>(null);
   const set = (k: keyof typeof f, v: string) => setF((s) => ({ ...s, [k]: v }));
 
   const items = useMemo(() => cart.items.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity })), [cart.items]);
@@ -72,9 +76,14 @@ export default function CheckoutForm({ pixDiscount, installments }: { pixDiscoun
     if (!ship) return setErr("Informe o CEP e escolha a entrega.");
     setSending(true);
     const input: CheckoutInput = { ...f, payment_method: method, shipping_id: ship.id, coupon_code: couponApplied?.code ?? "", items };
+    if (method === "cartao" && mpPublicKey) {
+      try { input.card = await cardRef.current!.tokenize(); }
+      catch (e) { setErr((e as Error).message); setSending(false); return; }
+    }
     const r = await placeOrder(input);
     if (r.error) { setErr(r.error); setSending(false); return; }
     cart.clear();
+    if (r.challenge) { setChallenge({ ...r.challenge, next: r.redirect! }); return; }
     window.location.href = r.redirect!;
   }
 
@@ -90,7 +99,7 @@ export default function CheckoutForm({ pixDiscount, installments }: { pixDiscoun
 
   const methods: { id: Method; title: string; sub: string }[] = [
     { id: "pix", title: "Pix", sub: pixAvail > 0 ? `Economize ${brl(pixAvail)} · aprovação na hora` : "Aprovação na hora" },
-    { id: "cartao", title: "Cartão de crédito", sub: `Até ${installments}x de ${brl((base + (ship?.price ?? 0)) / installments)} sem juros` },
+    { id: "cartao", title: "Cartão de crédito", sub: `Em até ${installments}x · Visa, Mastercard, Elo, Amex e Hipercard` },
   ];
 
   return (
@@ -138,12 +147,20 @@ export default function CheckoutForm({ pixDiscount, installments }: { pixDiscoun
           <legend className="sr-only">Pagamento</legend>
           <h2 className="font-semibold text-wine text-lg">3. Pagamento</h2>
           {methods.map((m) => (
-            <label key={m.id} className={`flex items-center gap-3 rounded-xl border p-4 cursor-pointer ${method === m.id ? "border-rose bg-blush" : "border-line bg-white"}`}>
-              <input type="radio" name="pay" className="w-5 h-5 accent-[#b04f6b]" checked={method === m.id} onChange={() => setMethod(m.id)} />
-              <span className="flex-1"><strong className="font-semibold text-wine">{m.title}</strong><span className="block text-sm text-muted">{m.sub}</span></span>
-            </label>
+            <div key={m.id} className={`rounded-xl border ${method === m.id ? "border-rose bg-blush" : "border-line bg-white"}`}>
+              <label className="flex items-center gap-3 p-4 cursor-pointer">
+                <input type="radio" name="pay" className="w-5 h-5 accent-[#b04f6b]" checked={method === m.id} onChange={() => setMethod(m.id)} />
+                <span className="flex-1"><strong className="font-semibold text-wine">{m.title}</strong><span className="block text-sm text-muted">{m.sub}</span></span>
+              </label>
+              {m.id === "cartao" && method === "cartao" && mpPublicKey && (
+                <div className="px-4 pb-4">
+                  <CardFields ref={cardRef} publicKey={mpPublicKey} amount={total} maxInstallments={installments} cpf={f.customer_cpf} />
+                </div>
+              )}
+            </div>
           ))}
-          <p className="text-xs text-muted">O pagamento com cartão é concluído no ambiente seguro do Mercado Pago. A DUA não guarda dados do seu cartão.</p>
+          <p className="text-xs text-muted flex items-start gap-1.5"><LockIcon className="w-4 h-4 text-rose shrink-0" />
+            {method === "cartao" ? "Pagamento processado com segurança pelo Mercado Pago. Os dados do cartão vão direto para ele: a DUA não vê nem guarda o seu cartão." : "Pagamento processado com segurança pelo Mercado Pago."}</p>
         </fieldset>
       </div>
 
@@ -174,10 +191,11 @@ export default function CheckoutForm({ pixDiscount, installments }: { pixDiscoun
         {err && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-xl p-3">{err}</p>}
         <button className="btn-primary h-14 text-lg" disabled={sending}>
           <LockIcon className="w-5 h-5" />
-          {sending ? "Processando..." : method === "pix" ? "Gerar Pix" : "Pagar com cartão"}
+          {sending ? "Processando..." : method === "pix" ? "Gerar Pix" : `Pagar ${brl(total)}`}
         </button>
         <p className="text-xs text-center text-muted">Ao finalizar, você concorda com a <a href="/trocas" target="_blank" className="underline hover:text-rose">política de trocas</a> da loja.</p>
       </aside>
+      {challenge && <BankChallenge url={challenge.url} creq={challenge.creq} next={challenge.next} />}
     </form>
   );
 }

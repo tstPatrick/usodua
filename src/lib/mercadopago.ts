@@ -3,6 +3,8 @@ import crypto from "node:crypto";
 
 const API = "https://api.mercadopago.com";
 export const mpEnabled = () => Boolean(process.env.MP_ACCESS_TOKEN);
+/** Chave pública (pode aparecer no site): usada pelos campos seguros do cartão. */
+export const mpPublicKey = () => process.env.MP_PUBLIC_KEY || "APP_USR-a1c16837-2618-42de-9899-287a22916fe0";
 const siteUrl = () => (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
 const notificationUrl = () => (siteUrl().startsWith("https://") ? `${siteUrl()}/api/webhooks/mercadopago` : undefined);
 
@@ -45,24 +47,52 @@ export async function createPixPayment(o: OrderInfo) {
   };
 }
 
-export async function createPreference(o: OrderInfo, maxInstallments: number) {
-  const back = `${siteUrl()}/pedido/${o.id}?t=${o.access_token}&novo=1`;
-  const pref = await mp<{ id: string; init_point: string }>("/checkout/preferences", {
+export type CardInput = { token: string; installments: number; payment_method_id: string; issuer_id?: string | null };
+export type CardResult = {
+  id: number; status: string; status_detail: string;
+  three_ds_info?: { external_resource_url: string; creq: string } | null;
+};
+
+/** Cartão digitado no próprio site: o token vem dos campos seguros do Mercado Pago (a loja nunca vê o cartão). */
+export async function createCardPayment(o: OrderInfo, c: CardInput) {
+  const [first, ...rest] = o.name.trim().split(/\s+/);
+  return mp<CardResult>("/v1/payments", {
     method: "POST",
-    idempotency: `pref-${o.id}`,
+    idempotency: `card-${o.id}`,
     body: JSON.stringify({
-      items: [{ id: o.id, title: `Pedido DUA #${o.number}`, quantity: 1, unit_price: Number(o.total), currency_id: "BRL" }],
-      payer: { email: o.email, name: o.name },
+      transaction_amount: Number(o.total),
+      token: c.token,
+      installments: c.installments,
+      payment_method_id: c.payment_method_id,
+      ...(c.issuer_id ? { issuer_id: Number(c.issuer_id) } : {}),
+      description: `Pedido DUA #${o.number}`,
+      statement_descriptor: "DUA",
       external_reference: o.id,
       notification_url: notificationUrl(),
-      back_urls: { success: back, pending: back, failure: back },
-      auto_return: siteUrl().startsWith("https://") ? "approved" : undefined,
-      statement_descriptor: "DUA",
-      // Só cartão: boleto (ticket), Pix pelo Mercado Pago e lotérica ficam de fora
-      payment_methods: { installments: maxInstallments, excluded_payment_types: [{ id: "ticket" }, { id: "bank_transfer" }, { id: "atm" }] },
+      // Quando o banco pede, a cliente confirma no app do banco sem sair do site
+      three_d_secure_mode: "optional",
+      payer: { email: o.email, first_name: first, last_name: rest.join(" ") || first, identification: { type: "CPF", number: o.cpf } },
     }),
   });
-  return pref;
+}
+
+/** Motivo da recusa do cartão, em palavras para a cliente. */
+export function cardRejectMessage(detail: string) {
+  const m: Record<string, string> = {
+    cc_rejected_bad_filled_card_number: "Confira o número do cartão.",
+    cc_rejected_bad_filled_date: "Confira a validade do cartão.",
+    cc_rejected_bad_filled_security_code: "Confira o código de segurança (CVV).",
+    cc_rejected_bad_filled_other: "Confira os dados do cartão.",
+    cc_rejected_insufficient_amount: "O cartão não tem limite suficiente para esta compra.",
+    cc_rejected_call_for_authorize: "O banco pediu para autorizar esta compra. Ligue para o seu banco e tente de novo.",
+    cc_rejected_card_disabled: "Este cartão está bloqueado ou desativado. Fale com o banco ou use outro cartão.",
+    cc_rejected_duplicated_payment: "Você já fez um pagamento igual há pouco. Confira seu e-mail antes de tentar de novo.",
+    cc_rejected_invalid_installments: "Este cartão não aceita esse número de parcelas. Escolha outro.",
+    cc_rejected_max_attempts: "Muitas tentativas com este cartão. Use outro cartão ou pague com Pix.",
+    cc_rejected_high_risk: "O pagamento não foi aprovado pela análise de segurança. Tente outro cartão ou pague com Pix.",
+    cc_rejected_card_type_not_allowed: "Este tipo de cartão não é aceito. Use um cartão de crédito.",
+  };
+  return m[detail] ?? "O pagamento não foi aprovado. Tente outro cartão ou pague com Pix.";
 }
 
 export const getPayment = (id: string) =>
