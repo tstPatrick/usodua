@@ -4,6 +4,8 @@ import { CopyFromProduct, DescriptionPicks, SuggestInput, usedValues, type CopyP
 import { useDetectedColors } from "./useDetectedColors";
 import { PART_LABEL, PART_SHORT, partFromCategory, type GarmentPart } from "@/lib/colorDetect";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ConfirmDelete } from "./ProductsList";
+import { deleteProducts } from "@/lib/admin/deleteProducts";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -46,32 +48,34 @@ function suggestCode(name: string) {
 }
 
 export default function ProductForm({
-  product, categories, pixDiscount, installments = 6, library = [], codes = [], registry = [],
-}: { product?: ProductFull; categories: Category[]; pixDiscount: number; installments?: number; library?: DetailSource[]; codes?: string[]; registry?: SavedColor[] }) {
+  product, template, categories, pixDiscount, installments = 6, library = [], codes = [], registry = [],
+}: { product?: ProductFull; template?: ProductFull; categories: Category[]; pixDiscount: number; installments?: number; library?: DetailSource[]; codes?: string[]; registry?: SavedColor[] }) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const editing = !!product;
+  // "Duplicar": começa um produto novo com os dados de outro (sem código, estoque e fotos)
+  const src = product ?? template;
 
   // ---------- estado inicial a partir do produto ----------
   const initialColors: ColorRow[] = useMemo(() => {
     const seen = new Map<string, ColorRow>();
-    [...(product?.product_variants ?? [])].sort((a, b) => a.position - b.position).forEach((v) => {
+    [...(src?.product_variants ?? [])].sort((a, b) => a.position - b.position).forEach((v) => {
       if (!seen.has(v.color)) seen.set(v.color, { key: uid(), name: v.color, hex: v.color_hex ?? "#f4eee6" });
     });
     // produto novo: começa com todas as cores cadastradas
-    if (!product) return registry.map((c) => ({ key: uid(), name: c.name, hex: c.hex }));
+    if (!src) return registry.map((c) => ({ key: uid(), name: c.name, hex: c.hex }));
     return [...seen.values()];
-  }, [product, registry]);
+  }, [src, registry]);
 
   const [step, setStep] = useState(1);
   const [cats, setCats] = useState(categories);
   const [info, setInfo] = useState({
-    code: product?.code ?? "", name: product?.name ?? "", category_id: product?.category_id ?? "",
-    collection: product?.collection ?? "", description: product?.description ?? "", fabric: product?.fabric ?? "",
-    care: product?.care ?? "", price: str(product?.price), promo_price: str(product?.promo_price), pix_price: str(product?.pix_price),
-    badge: (product?.badge ?? "") as Badge | "", weight_g: str(product?.weight_g), length_cm: str(product?.length_cm),
-    width_cm: str(product?.width_cm), height_cm: str(product?.height_cm), model_info: product?.model_info ?? "",
-    featured: product?.featured ?? false, active: product?.active ?? true,
+    code: product?.code ?? "", name: product?.name ?? (template ? `${template.name} (cópia)` : ""), category_id: src?.category_id ?? "",
+    collection: src?.collection ?? "", description: src?.description ?? "", fabric: src?.fabric ?? "",
+    care: src?.care ?? "", price: str(src?.price), promo_price: str(src?.promo_price), pix_price: str(src?.pix_price),
+    badge: (src?.badge ?? "") as Badge | "", weight_g: str(src?.weight_g), length_cm: str(src?.length_cm),
+    width_cm: str(src?.width_cm), height_cm: str(src?.height_cm), model_info: src?.model_info ?? "",
+    featured: product?.featured ?? false, active: src?.active ?? true,
   });
   const set = (k: keyof typeof info, v: string | boolean) => setInfo((s) => ({ ...s, [k]: v }));
   const [codeTouched, setCodeTouched] = useState(editing);
@@ -83,7 +87,7 @@ export default function ProductForm({
     requestAnimationFrame(() => document.getElementById(`cor-${key}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
   }
   const [sizes, setSizes] = useState<string[]>(() => {
-    const s = new Set((product?.product_variants ?? []).map((v) => v.size));
+    const s = new Set((src?.product_variants ?? []).map((v) => v.size));
     return SIZES.filter((x) => s.has(x)).concat([...s].filter((x) => !SIZES.includes(x)));
   });
   const [stock, setStock] = useState<Record<string, string>>(() => {
@@ -96,7 +100,7 @@ export default function ProductForm({
   });
   const [measures, setMeasures] = useState<Record<string, MeasureRow>>(() => {
     const m: Record<string, MeasureRow> = {};
-    product?.size_measures?.forEach((r) => {
+    src?.size_measures?.forEach((r) => {
       m[r.size] = { bust: str(r.bust), waist: str(r.waist), hip: str(r.hip), length: str(r.length), sleeve: str(r.sleeve) };
     });
     return m;
@@ -443,15 +447,24 @@ export default function ProductForm({
     return done.length ? `Copiado de "${src.name}": ${done.join(", ")}. Confira e salve.${note}` : `Nada copiado.${note}`;
   }
 
+  const [askDelete, setAskDelete] = useState(false);
   async function remove() {
-    if (!product || !confirm(`Excluir "${product.name}" definitivamente? Pedidos antigos continuam guardados.`)) return;
+    if (!product) return;
     setSaving(true);
-    const paths = (product.product_images ?? []).map((i) => i.path);
-    if (paths.length) await supabase.storage.from("produtos").remove(paths);
-    const { error } = await supabase.from("products").delete().eq("id", product.id);
+    const err = await deleteProducts(supabase, [product.id], (product.product_images ?? []).map((i) => i.path).filter(Boolean));
     setSaving(false);
-    if (error) return setMsg({ type: "err", text: error.message });
+    if (err) { setAskDelete(false); return setMsg({ type: "err", text: `Não foi possível excluir: ${err}` }); }
     router.replace("/admin/produtos");
+    router.refresh();
+  }
+  async function hideOnly() {
+    if (!product) return;
+    setSaving(true);
+    const { error } = await supabase.from("products").update({ active: false }).eq("id", product.id);
+    setSaving(false); setAskDelete(false);
+    if (error) return setMsg({ type: "err", text: error.message });
+    set("active", false);
+    setMsg({ type: "ok", text: "Produto ocultado. Ele não aparece mais na loja." });
     router.refresh();
   }
 
@@ -528,6 +541,20 @@ export default function ProductForm({
   // ---------- tela ----------
   return (
     <div className="flex flex-col gap-5 max-w-5xl pb-28">
+      {editing && (
+        <div className="flex justify-end -mt-2">
+          <button type="button" onClick={() => setAskDelete(true)} disabled={saving}
+            className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full border border-[#f1c6c6] text-sm text-red-700 hover:bg-red-50">
+            <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
+            Excluir produto
+          </button>
+        </div>
+      )}
+      {askDelete && product && (
+        <ConfirmDelete busy={saving} onCancel={() => setAskDelete(false)} onHide={hideOnly} onDelete={remove}
+          items={[{ id: product.id, code: product.code, name: product.name, price: Number(product.price), promo_price: null, pix_price: null, active: info.active,
+            category: null, stock: totalStock, colors: colors.length, image: images[0]?.publicUrl ?? null, paths: [] }]} />
+      )}
       <style>{`@keyframes upload{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}`}</style>
       <nav aria-label="Etapas do cadastro">
         <ol className="flex flex-wrap gap-2">
@@ -876,9 +903,6 @@ export default function ProductForm({
               Destacar em “Destaques DUA” na página inicial
             </label>
           </div>
-          {editing && (
-            <button type="button" onClick={remove} disabled={saving} className="self-start text-sm text-red-700 hover:underline">Excluir este produto</button>
-          )}
         </Panel>
       )}
 
