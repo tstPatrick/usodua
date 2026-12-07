@@ -8,7 +8,7 @@ export function Benefits({ s }: { s: Settings }) {
   const items = [
     { icon: <ShieldIcon />, t: "Compra 100% segura", d: "Seus dados protegidos" },
     { icon: <TruckIcon />, t: "Entrega em Salvador e região", d: `Grátis acima de ${brl(s.free_shipping_min)}` },
-    { icon: <CardIcon />, t: `Parcele em até ${s.max_installments}x`, d: "Sem juros no cartão" },
+    { icon: <CardIcon />, t: `Parcele em até ${s.max_installments}x`, d: "No cartão de crédito" },
     { icon: <SwapIcon />, t: "Troca fácil", d: `Até ${s.exchange_deadline || "7 dias úteis"} após o recebimento` },
   ];
   return (
