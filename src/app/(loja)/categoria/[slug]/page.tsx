@@ -15,10 +15,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CategoriaPage({ params, searchParams }: Props) {
   const { slug } = await params;
   const { q, ordem } = await searchParams;
-  const [categories, s] = await Promise.all([getCategories(), getSettings()]);
+  // As três consultas saem juntas (antes, os produtos esperavam a lista de categorias)
+  const [categories, s, products] = await Promise.all([
+    getCategories(), getSettings(), getProducts({ categorySlug: slug === "todos" ? undefined : slug, q, order: ordem }),
+  ]);
   const cat = categories.find((c) => c.slug === slug);
   if (slug !== "todos" && !cat) notFound();
-  const products = await getProducts({ categoryId: cat?.id, q, order: ordem });
   const title = q ? `Busca: “${q}”` : cat?.name ?? "Todos os produtos";
   const qs = (o?: string) => `?${new URLSearchParams({ ...(q ? { q } : {}), ...(o ? { ordem: o } : {}) })}`;
 

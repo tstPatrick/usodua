@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import { useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { publicRpc } from "@/lib/supabase/rpc";
 import { FIT_LABEL, STORE_TAGS, type Fit, type ReviewItem } from "@/lib/reviews";
 
 type ItemState = { rating: number; fit: Fit | null; comment: string };
@@ -41,7 +41,7 @@ export default function ReviewForm({ orderId, token, items, firstName }: { order
     const hasStore = store.rating > 0 || store.tags.length > 0 || store.comment.trim() !== "";
     if (!reviews.length && !hasStore) return setErr("Dê pelo menos uma nota com as estrelas.");
     setSending(true);
-    const { error } = await createClient().rpc("submit_order_review", {
+    const { error } = await publicRpc("submit_order_review", {
       p_id: orderId, p_token: token, p_reviews: reviews,
       p_feedback: hasStore ? { rating: store.rating || null, tags: store.tags, comment: store.comment } : {},
     });

@@ -4,7 +4,8 @@ import "./globals.css";
 
 const jost = Jost({ subsets: ["latin"], variable: "--font-jost" });
 const cormorant = Cormorant_Garamond({
-  subsets: ["latin"], weight: ["500", "600"], style: ["normal", "italic"], variable: "--font-cormorant",
+  // Só o estilo normal: o itálico não é usado em nenhuma página e era baixado em todas
+  subsets: ["latin"], weight: ["500", "600"], style: ["normal"], variable: "--font-cormorant",
 });
 
 export const metadata: Metadata = {

@@ -8,9 +8,17 @@ const DELAY = 5000;
 export default function HeroCarousel({ images }: { images: string[] }) {
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
+  // As outras fotos só começam a baixar depois da primeira aparecer (ela é a maior coisa da tela)
+  const [rest, setRest] = useState(false);
   const touch = useRef<number | null>(null);
   const n = images.length;
-  const go = useCallback((k: number) => setI(((k % n) + n) % n), [n]);
+  const go = useCallback((k: number) => { setRest(true); setI(((k % n) + n) % n); }, [n]);
+
+  useEffect(() => {
+    // Garantia: se a primeira foto falhar, as outras aparecem mesmo assim
+    const t = window.setTimeout(() => setRest(true), 4000);
+    return () => window.clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     if (n < 2 || paused) return;
@@ -35,8 +43,9 @@ export default function HeroCarousel({ images }: { images: string[] }) {
         if (Math.abs(dx) > 40) go(i + (dx < 0 ? 1 : -1));
       }}
     >
-      {images.map((src, k) => (
+      {images.map((src, k) => (k === 0 || rest) && (
         <Image key={src + k} src={src} alt="" fill priority={k === 0}
+          onLoad={k === 0 ? () => setRest(true) : undefined}
           sizes="(max-width: 768px) 100vw, 50vw"
           className={`object-cover object-top transition-opacity duration-700 ease-out ${k === i ? "opacity-100" : "opacity-0"}`}
           aria-hidden={k !== i} />

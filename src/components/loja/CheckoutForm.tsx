@@ -6,7 +6,7 @@ import { useCart } from "./CartProvider";
 import { fetchQuotes, type Quote } from "./ShippingCalc";
 import { LockIcon } from "./Icons";
 import { brl, onlyDigits } from "@/lib/format";
-import { createClient } from "@/lib/supabase/client";
+import { publicRpc } from "@/lib/supabase/rpc";
 import { placeOrder, type CheckoutInput } from "@/app/(loja)/checkout/actions";
 import CardFields, { type CardFieldsHandle } from "./CardFields";
 import BankChallenge from "./BankChallenge";
@@ -64,7 +64,7 @@ export default function CheckoutForm({ pixDiscount, installments, mpPublicKey }:
 
   async function applyCoupon() {
     setCouponMsg("");
-    const { data } = await createClient().rpc("coupon_discount", { p_code: coupon, p_subtotal: cart.subtotal });
+    const { data } = await publicRpc<number | null>("coupon_discount", { p_code: coupon, p_subtotal: cart.subtotal });
     if (data === null || data === undefined) { setCouponApplied(null); setCouponMsg("Cupom inválido, expirado ou abaixo do valor mínimo."); return; }
     setCouponApplied({ code: coupon.toUpperCase(), value: Number(data) });
     setCouponMsg(`Cupom aplicado: − ${brl(Number(data))}`);

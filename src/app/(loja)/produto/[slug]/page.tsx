@@ -19,9 +19,13 @@ export default async function ProdutoPage({ params }: Props) {
   const { slug } = await params;
   const [p, s] = await Promise.all([getProduct(slug), getSettings()]);
   if (!p) notFound();
-  const reviews = await getProductReviews(p.id);
+  // Avaliações e "Você também vai amar" ao mesmo tempo (antes, um esperava o outro)
+  const [reviews, sameCategory] = await Promise.all([
+    getProductReviews(p.id),
+    p.category_id ? getProducts({ categoryId: p.category_id, limit: 5 }) : Promise.resolve([]),
+  ]);
   const sum = summarize(reviews);
-  const related = p.category_id ? (await getProducts({ categoryId: p.category_id, limit: 5 })).filter((x) => x.id !== p.id).slice(0, 4) : [];
+  const related = sameCategory.filter((x) => x.id !== p.id).slice(0, 4);
 
   return (
     <div className="container-dua py-6 sm:py-10">

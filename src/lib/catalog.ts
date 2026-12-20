@@ -3,6 +3,7 @@ import { createPublicClient } from "@/lib/supabase/server";
 import type { Category, ProductFull, Settings } from "@/lib/types";
 
 const PRODUCT_SELECT = "*, categories(name, slug), product_variants(*), product_images(*)";
+const PRODUCT_SELECT_BY_CATEGORY = "*, categories!inner(name, slug), product_variants(*), product_images(*)";
 
 export const getSettings = cache(async (): Promise<Settings> => {
   const { data } = await createPublicClient().from("store_settings").select("*").single();
@@ -14,9 +15,11 @@ export const getCategories = cache(async (): Promise<Category[]> => {
   return data ?? [];
 });
 
-export async function getProducts(opts: { categoryId?: string; featured?: boolean; q?: string; order?: string; limit?: number } = {}) {
-  let q = createPublicClient().from("products").select(PRODUCT_SELECT).eq("active", true);
+export async function getProducts(opts: { categoryId?: string; categorySlug?: string; featured?: boolean; q?: string; order?: string; limit?: number } = {}) {
+  // Filtrar pelo endereço da categoria dispensa esperar a lista de categorias antes
+  let q = createPublicClient().from("products").select(opts.categorySlug ? PRODUCT_SELECT_BY_CATEGORY : PRODUCT_SELECT).eq("active", true);
   if (opts.categoryId) q = q.eq("category_id", opts.categoryId);
+  if (opts.categorySlug) q = q.eq("categories.slug", opts.categorySlug);
   if (opts.featured) q = q.eq("featured", true);
   if (opts.q) {
     const term = opts.q.replace(/[%,()]/g, " ").trim();
