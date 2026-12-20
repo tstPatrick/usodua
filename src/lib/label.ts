@@ -1,12 +1,10 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import QRCode from "qrcode";
 import type { LabelFormat } from "./types";
+import { instagramUrl, type LabelData } from "./label-shared";
 
-/** Dados de uma etiqueta (já editados no painel). */
-export type LabelData = {
-  key: string; number: number;
-  name: string; street: string; district: string; city: string; phone: string; reference: string;
-};
+export { instagramUrl, type LabelData };
+
 export type LabelOptions = {
   title: string; message: string; instagram: string | null; showQr: boolean; site: string; format: LabelFormat;
   /** Prazo de troca (ex.: "7 dias úteis"). Vazio = sem a faixa de trocas. */
@@ -20,7 +18,6 @@ const INK = rgb(0.067, 0.067, 0.067);
 const WHITE = rgb(1, 1, 1);
 const GRAY = rgb(0.55, 0.55, 0.55);
 
-export const instagramUrl = (handle: string) => `https://instagram.com/${handle.replace(/^@/, "").trim()}`;
 
 /** Remove caracteres que a fonte padrão do PDF não consegue escrever (ex.: emoji). */
 function safe(font: PDFFont, text: string) {

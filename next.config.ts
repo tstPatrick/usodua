@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [{ protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/object/public/**" }],
     qualities: [75, 90],
+    // AVIF (~20–30% menor) para quem aceita; WebP para os outros navegadores
+    formats: ["image/avif", "image/webp"],
   },
   async headers() {
     return [{

@@ -72,6 +72,7 @@ async function sendPush(t: Targets, msg: PushMessage) {
           "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: "high",
         },
         body: body as BodyInit,
+        signal: AbortSignal.timeout(8_000),
       });
       if (res.status === 404 || res.status === 410) {
         await createPublicClient().rpc("drop_push_subscription", { p_secret: serverSecret(), p_endpoint: s.endpoint });
@@ -91,7 +92,9 @@ async function sendEmail(t: Targets, subject: string, html: string) {
     method: "POST",
     headers: { Authorization: `Bearer ${t.resend_api_key}`, "Content-Type": "application/json" },
     body: JSON.stringify({ from: "Loja DUA <onboarding@resend.dev>", to: [t.email], subject, html }),
-  });
+    signal: AbortSignal.timeout(8_000),
+  }).catch(() => null);
+  if (!res) return { sent: false as const, error: "o serviço de e-mail não respondeu" };
   if (res.ok) return { sent: true as const };
   const err = await res.json().catch(() => ({})) as { message?: string };
   return { sent: false as const, error: err.message ?? `erro ${res.status}` };

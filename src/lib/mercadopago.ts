@@ -8,15 +8,18 @@ export const mpPublicKey = () => process.env.MP_PUBLIC_KEY || "APP_USR-a1c16837-
 const siteUrl = () => (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
 const notificationUrl = () => (siteUrl().startsWith("https://") ? `${siteUrl()}/api/webhooks/mercadopago` : undefined);
 
-async function mp<T>(path: string, init: RequestInit & { idempotency?: string } = {}): Promise<T> {
+/** `timeout`: tempo máximo de espera em ms; `false` para esperar a resposta (cobrança no cartão). */
+async function mp<T>(path: string, { idempotency, timeout = 20_000, ...init }: RequestInit & { idempotency?: string; timeout?: number | false } = {}): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     ...init,
     headers: {
       Authorization: `Bearer ${process.env.MP_ACCESS_TOKEN}`,
       "Content-Type": "application/json",
-      ...(init.idempotency ? { "X-Idempotency-Key": init.idempotency } : {}),
+      ...(idempotency ? { "X-Idempotency-Key": idempotency } : {}),
     },
     cache: "no-store",
+    // Sem resposta no prazo: desiste, em vez de deixar a cliente esperando para sempre
+    signal: timeout ? AbortSignal.timeout(timeout) : undefined,
   });
   const data = await res.json();
   if (!res.ok) throw new Error(`Mercado Pago: ${data?.message ?? res.status}`);
@@ -59,6 +62,8 @@ export async function createCardPayment(o: OrderInfo, c: CardInput) {
   return mp<CardResult>("/v1/payments", {
     method: "POST",
     idempotency: `card-${o.id}`,
+    // Sem limite de tempo: se desistíssemos no meio, o pedido seria descartado com o cartão já cobrado
+    timeout: false,
     body: JSON.stringify({
       transaction_amount: Number(o.total),
       token: c.token,

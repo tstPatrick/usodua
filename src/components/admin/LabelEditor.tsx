@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { createClient } from "@/lib/supabase/client";
-import { buildLabelPdf, instagramUrl, type LabelData } from "@/lib/label";
+import { instagramUrl, type LabelData } from "@/lib/label-shared";
 import type { LabelFormat } from "@/lib/types";
 
 type Props = {
@@ -42,6 +42,8 @@ export default function LabelEditor({ labels: initial, defaults }: Props) {
     setBusy(true); setMsg(null);
     try {
       const logo = await fetch("/img/logo-dua-preto.png").then((r) => r.arrayBuffer());
+      // A biblioteca de PDF (~190 KB) só é baixada quando a etiqueta é gerada
+      const { buildLabelPdf } = await import("@/lib/label");
       const bytes = await buildLabelPdf(labels, { title, message, instagram: defaults.instagram, showQr, site, format, exchange: showSwap ? defaults.exchange : null }, logo);
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
       const a = document.createElement("a");

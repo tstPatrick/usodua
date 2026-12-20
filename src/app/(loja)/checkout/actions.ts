@@ -3,6 +3,7 @@ import { createPublicClient, serverSecret } from "@/lib/supabase/server";
 import { quoteShipping, loadCartLines, ShippingError, checkDeliveryArea } from "@/lib/shipping";
 import { cardRejectMessage, createCardPayment, createPixPayment, mpEnabled, type CardInput } from "@/lib/mercadopago";
 import { notifySale } from "@/lib/notify";
+import { after } from "next/server";
 import { validCpf, validEmail } from "@/lib/validate";
 
 export type CheckoutInput = {
@@ -93,7 +94,8 @@ export async function placeOrder(input: CheckoutInput): Promise<CheckoutResult> 
     }
     if (pay.status === "approved") {
       await db.rpc("apply_payment_status", { p_secret: serverSecret(), p_order_id: o.id, p_mp_status: "approved", p_payment_id: String(pay.id) });
-      await notifySale(o.id);
+      // O aviso (celular e e-mail) sai depois da resposta: a cliente não espera por ele
+      after(() => notifySale(o.id));
       return { redirect: orderUrl };
     }
     if (pay.status === "pending" || pay.status === "in_process") {

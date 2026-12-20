@@ -1,0 +1,5 @@
+# Regras de cache da Cloudflare para os arquivos estáticos (este arquivo não é publicado no site).
+# Os arquivos de /_next/static/ mudam de nome a cada versão nova, então podem ficar guardados
+# no celular por 1 ano: a cliente não baixa de novo nem pergunta ao servidor a cada visita.
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
